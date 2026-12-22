@@ -33,6 +33,7 @@ services:
       Database__AutoSeed: "true"
       Jwt__Secret: ${JWT_SECRET:-change-this-development-secret-key-with-at-least-32-chars}
       ForwardedHeaders__TrustPrivateNetworks: "true"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
     ports:
       - "${API_PORT:-5000}:8080"
 

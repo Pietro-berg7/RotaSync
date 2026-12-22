@@ -27,6 +27,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApiHealthChecks(builder.Configuration);
 builder.Services.AddApiDocumentation();
 builder.Services.AddApiForwardedHeaders(builder.Configuration);
+builder.Services.AddApiCors(builder.Configuration);
 builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
 builder.Services.AddApiAuthorization();
@@ -52,6 +53,8 @@ if (runSeedOnly)
 }
 
 app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseApiCors();
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseRateLimiter();
