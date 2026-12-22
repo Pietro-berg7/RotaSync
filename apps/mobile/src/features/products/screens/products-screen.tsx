@@ -30,7 +30,7 @@ function getStockBadgeVariant(stockQty: number): BadgeVariant {
 }
 
 export function ProductsScreen({ lastSyncTrigger }: ProductsScreenProps) {
-  const { db, can } = useAuth();
+  const { db, can, syncRevision } = useAuth();
   const canReadProducts = can('products', 'read');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 250);
@@ -81,7 +81,7 @@ export function ProductsScreen({ lastSyncTrigger }: ProductsScreenProps) {
     return () => {
       active = false;
     };
-  }, [loadLocalProducts, debouncedSearch, lastSyncTrigger]);
+  }, [loadLocalProducts, debouncedSearch, lastSyncTrigger, syncRevision]);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);

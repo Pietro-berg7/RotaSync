@@ -14,6 +14,9 @@ import { configureHttpAuth } from '@/core/api/http-client';
 import type { ISqliteDatabase } from '@/core/database/types';
 import { createExpoSecureStorage } from '@/core/storage/secure-storage';
 import { CatalogSyncService } from '@/features/sync/catalog-sync-service';
+import { OrderStatusSyncService } from '@/features/sync/order-status-sync-service';
+import { OrderSyncService } from '@/features/sync/order-sync-service';
+import { SyncEngine, type SyncAllResult } from '@/features/sync/sync-engine';
 import { useDatabase } from '@/providers/database-provider';
 import { useNetwork } from '@/providers/network-provider';
 
@@ -36,6 +39,12 @@ export interface AuthContextValue {
   refreshPermissions: () => Promise<void>;
   db: ISqliteDatabase | null;
   catalogSyncService: CatalogSyncService | null;
+  syncEngine: SyncEngine | null;
+  syncRevision: number;
+  isSyncing: boolean;
+  lastSyncResult: SyncAllResult | null;
+  notifyDataChanged: () => void;
+  triggerSync: () => Promise<SyncAllResult>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -53,8 +62,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<UserIdentity | null>(null);
   const [isRestoring, setIsRestoring] = useState(true);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState<string | null>(null);
+  const [syncRevision, setSyncRevision] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastSyncResult, setLastSyncResult] = useState<SyncAllResult | null>(null);
 
   const isOnlineRef = useRef(isOnline);
+  const prevIsOnlineRef = useRef<boolean | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const lastRefreshAtRef = useRef<number>(0);
 
@@ -76,6 +89,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const clearSessionExpiredMessage = useCallback(() => {
     setSessionExpiredMessage(null);
+  }, []);
+
+  const notifyDataChanged = useCallback(() => {
+    setSyncRevision((prev) => prev + 1);
   }, []);
 
   const refreshPermissions = useCallback(async (): Promise<void> => {
@@ -115,6 +132,73 @@ export function AuthProvider({ children }: AuthProviderProps) {
       hasPermission(user, resource, action),
     [user]
   );
+
+  const orderSyncService = useMemo(
+    () =>
+      db
+        ? new OrderSyncService({
+            db,
+            onForbidden: () => refreshPermissions(),
+          })
+        : null,
+    [db, refreshPermissions]
+  );
+
+  const orderStatusSyncService = useMemo(
+    () => (db ? new OrderStatusSyncService({ db }) : null),
+    [db]
+  );
+
+  const syncEngine = useMemo(
+    () =>
+      db && catalogSyncService && orderSyncService && orderStatusSyncService
+        ? new SyncEngine({
+            db,
+            catalogSyncService,
+            orderSyncService,
+            orderStatusSyncService,
+            refreshPermissions,
+          })
+        : null,
+    [db, catalogSyncService, orderSyncService, orderStatusSyncService, refreshPermissions]
+  );
+
+  const triggerSync = useCallback(async (): Promise<SyncAllResult> => {
+    if (!syncEngine || !user) {
+      return {
+        skippedOffline: true,
+        queue: null,
+        catalog: null,
+        serverOrdersCount: 0,
+        blockedByCreatePermission: false,
+        error: null,
+      };
+    }
+
+    setIsSyncing(true);
+    try {
+      const result = await syncEngine.syncAll({
+        ownerUserId: user.id,
+        isOnline: isOnlineRef.current,
+        canCreateOrders: can('orders', 'create'),
+        canReadOrders: can('orders', 'read'),
+      });
+      setLastSyncResult(result);
+      return result;
+    } finally {
+      setIsSyncing(false);
+      setSyncRevision((prev) => prev + 1);
+    }
+  }, [syncEngine, user, can]);
+
+  useEffect(() => {
+    const wasOnline = prevIsOnlineRef.current;
+    prevIsOnlineRef.current = isOnline;
+
+    if (wasOnline === false && isOnline && user && syncEngine) {
+      void triggerSync();
+    }
+  }, [isOnline, user, syncEngine, triggerSync]);
 
   useEffect(() => {
     configureHttpAuth({
@@ -222,6 +306,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refreshPermissions,
       db,
       catalogSyncService,
+      syncEngine,
+      syncRevision,
+      isSyncing,
+      lastSyncResult,
+      notifyDataChanged,
+      triggerSync,
     }),
     [
       user,
@@ -234,6 +324,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refreshPermissions,
       db,
       catalogSyncService,
+      syncEngine,
+      syncRevision,
+      isSyncing,
+      lastSyncResult,
+      notifyDataChanged,
+      triggerSync,
     ]
   );
 

@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Package, RefreshCw, Users } from 'lucide-react-native';
+import { ClipboardList, Package, RefreshCw, Users } from 'lucide-react-native';
 
 import { tokens } from '@/theme/tokens';
 
@@ -39,6 +39,13 @@ export default function TabsLayout() {
         options={{
           title: 'Produtos',
           tabBarIcon: ({ color, size }) => <Package size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="orders/index"
+        options={{
+          title: 'Pedidos',
+          tabBarIcon: ({ color, size }) => <ClipboardList size={size} color={color} />,
         }}
       />
       <Tabs.Screen

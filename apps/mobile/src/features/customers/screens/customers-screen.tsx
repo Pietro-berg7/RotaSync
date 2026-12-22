@@ -23,7 +23,7 @@ export interface CustomersScreenProps {
 }
 
 export function CustomersScreen({ lastSyncTrigger }: CustomersScreenProps) {
-  const { db, can } = useAuth();
+  const { db, can, syncRevision } = useAuth();
   const canReadCustomers = can('customers', 'read');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 250);
@@ -74,7 +74,7 @@ export function CustomersScreen({ lastSyncTrigger }: CustomersScreenProps) {
     return () => {
       active = false;
     };
-  }, [loadLocalCustomers, debouncedSearch, lastSyncTrigger]);
+  }, [loadLocalCustomers, debouncedSearch, lastSyncTrigger, syncRevision]);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
