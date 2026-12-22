@@ -9,4 +9,4 @@
 - [x] Nginx proxy `/api/*` → `http://api:8080` validado (`login` e `GET /api/customers`).
 - [x] Vitest **9/9** passaram (single-flight 3×401 → 1 refresh, falha sem loop, CPF/CNPJ/UF, debounce 300 ms, Seller read-only, empty state e ajuste exigindo motivo).
 - [x] Build de produção `tsc -b && vite build` passou com 0 erros.
-- [ ] Conferência visual opcional no navegador com usuário `seller@rotasync.dev` e modal de ajuste de estoque `422`/`409`.
+- [x] Conferência visual no navegador (`agent-browser`) com usuário `seller@rotasync.dev`: `/customers` (`30 clientes no total`) e `/products` renderizados em modo somente leitura (sem `Novo cliente`, `Novo produto`, `Ajustar`, `Editar` ou `Excluir`) e zero erros de console.
