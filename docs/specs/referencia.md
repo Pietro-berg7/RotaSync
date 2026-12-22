@@ -68,6 +68,9 @@ Prefixo /api. Listas paginadas usam page (começa em 1) e pageSize (máximo 100)
 | POST /auth/refresh | público | { refreshToken } retorna novo par de tokens (rotação) |
 | POST /auth/logout | público (token no corpo) | { refreshToken } revoga o token, mesmo se o access token já tiver expirado |
 | GET /auth/me | autenticado | dados do usuário |
+| GET /sellers, /sellers/{id} | Admin | lista vendedores com search e onlyActive; detalhe |
+| POST /sellers | Admin | criar vendedor (`name`, `email`, `password`) |
+| PUT, DELETE /sellers/{id} | Admin | editar vendedor (senha opcional; revoga refresh tokens ao desativar) e excluir (soft) |
 | GET /customers, /customers/{id} | Admin, Seller | lista com search e detalhe |
 | POST /customers | Admin | criar cliente |
 | PUT, DELETE /customers/{id} | Admin | editar e excluir (soft) cliente |
