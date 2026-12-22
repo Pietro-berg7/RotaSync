@@ -159,7 +159,8 @@ public class CatalogRepositoryAndSeedTests : IClassFixture<PostgresContainerFixt
         // Valid CPFs generated via mod 11
         var docAlpha = "11144477735";
         var docBeta = "98765432100";
-        var uniqueToken = Guid.NewGuid().ToString("N")[..6];
+        // Letter-only token: GetPagedAsync also matches document digits extracted from the search term.
+        var uniqueToken = string.Concat(Guid.NewGuid().ToByteArray().Take(6).Select(b => (char)('a' + (b % 26))));
 
         var alpha = Customer.Create($"Alfa Comercio {uniqueToken}", docAlpha, null, null, "Curitiba", "PR");
         var beta = Customer.Create($"Beta Distribuidora {uniqueToken}", docBeta, null, null, "Recife", "PE");

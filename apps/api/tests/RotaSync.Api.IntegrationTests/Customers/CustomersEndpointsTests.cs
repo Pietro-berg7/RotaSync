@@ -337,7 +337,8 @@ public sealed class CustomersEndpointsTests : IClassFixture<PostgresContainerFix
         using var client = factory.CreateClient();
         var adminToken = await LoginAsync(client, "admin@rotasync.dev", "Admin@123");
 
-        var marker = $"AlfaUnico{Guid.NewGuid():N}"[..20];
+        // Letter-only marker: customer search also matches document digits extracted from the term.
+        var marker = $"AlfaUnico{CreateLetterSuffix()}";
         var doc1 = GenerateValidCpf();
         var doc2 = GenerateValidCnpj();
 
@@ -354,7 +355,8 @@ public sealed class CustomersEndpointsTests : IClassFixture<PostgresContainerFix
         byName.TotalCount.Should().Be(2);
         byName.Page.Should().Be(1);
         byName.PageSize.Should().Be(1);
-        byName.Items.Should().HaveCount(1);
+        byName.Items.Should().ContainSingle()
+            .Which.Name.Should().ContainEquivalentOf(marker);
 
         var byDocResponse = await SendAuthorizedAsync(
             client,
@@ -504,6 +506,9 @@ public sealed class CustomersEndpointsTests : IClassFixture<PostgresContainerFix
         var remainder = sum % 11;
         return remainder < 2 ? 0 : 11 - remainder;
     }
+
+    private static string CreateLetterSuffix(int length = 11) =>
+        string.Concat(Guid.NewGuid().ToByteArray().Select(b => (char)('a' + (b % 26))).Take(length));
 
     private static string FormatCpf(string digits) =>
         $"{digits[..3]}.{digits[3..6]}.{digits[6..9]}-{digits[9..]}";
