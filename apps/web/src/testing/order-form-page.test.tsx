@@ -180,7 +180,9 @@ describe('OrderFormPage create and edit flows', () => {
     // 2 * 50 + 3 * 25 = 175
     expect(screen.getByTestId('estimated-total')).toHaveTextContent(/175,00/);
 
-    await user.type(screen.getByLabelText(/observações/i), 'Entregar no portão');
+    fireEvent.change(screen.getByLabelText(/observações/i), {
+      target: { value: 'Entregar no portão' },
+    });
     await user.click(screen.getByRole('button', { name: /criar pedido/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/falha temporária/i);

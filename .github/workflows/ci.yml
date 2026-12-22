@@ -87,3 +87,26 @@ jobs:
 
       - name: Export Android bundle
         run: npx expo export --platform android --output-dir .expo-check
+
+  e2e:
+    name: E2E (Playwright + Isolated Docker Stack)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm --prefix apps/web ci --legacy-peer-deps
+
+      - name: Install Playwright Chromium
+        run: npx --prefix apps/web playwright install --with-deps chromium
+
+      - name: Run isolated E2E tests
+        run: bash scripts/testing/run-e2e.sh

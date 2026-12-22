@@ -51,8 +51,8 @@ test-all: test ## Executa todas as suites de testes disponiveis no monorepo
 	npm --prefix apps/mobile test
 	npm --prefix apps/web run test:e2e
 
-e2e: ## Executa testes E2E com Playwright contra a stack Docker em execucao
-	npm --prefix apps/web run test:e2e
+e2e: ## Executa testes E2E com Playwright contra stack Docker isolada e efemera
+	bash scripts/testing/run-e2e.sh
 
 web: ## Inicia o painel web em modo desenvolvimento (Vite)
 	npm --prefix apps/web run dev
