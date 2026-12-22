@@ -31,6 +31,12 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .IsRequired()
             .HasDefaultValue(true);
 
+        builder.Property(product => product.Version)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .IsRowVersion()
+            .ValueGeneratedOnAddOrUpdate();
+
         builder.HasIndex(product => product.Sku)
             .IsUnique()
             .HasDatabaseName("ux_products_sku_active")

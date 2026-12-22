@@ -21,6 +21,12 @@ public sealed class UnitOfWork : IUnitOfWork
         {
             return await _dbContext.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException(
+                "The resource was modified by another user. Please refresh and try again.",
+                ConflictCodes.VersionConflict);
+        }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
         {
             throw new ConflictException("A record with the same unique value already exists.");

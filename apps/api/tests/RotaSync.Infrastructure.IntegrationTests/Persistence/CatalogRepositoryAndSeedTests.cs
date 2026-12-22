@@ -38,12 +38,14 @@ public class CatalogRepositoryAndSeedTests : IClassFixture<PostgresContainerFixt
         await using var dbContext = CreateDbContext();
         await dbContext.Database.EnsureCreatedAsync();
 
+        await dbContext.Orders.IgnoreQueryFilters().ExecuteDeleteAsync();
         await dbContext.Customers.IgnoreQueryFilters().ExecuteDeleteAsync();
         await dbContext.Products.IgnoreQueryFilters().ExecuteDeleteAsync();
 
         var seeder = new DatabaseSeeder(
             new UserSeeder(dbContext, new PasswordHasher()),
-            new CatalogSeeder(dbContext));
+            new CatalogSeeder(dbContext),
+            new OrderSeeder(dbContext, TimeProvider.System));
 
         await seeder.SeedAsync();
         await seeder.SeedAsync();

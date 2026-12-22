@@ -38,7 +38,8 @@ public class UserAndSeedIntegrationTests : IClassFixture<PostgresContainerFixtur
 
         var seeder = new DatabaseSeeder(
             new UserSeeder(dbContext, new PasswordHasher()),
-            new CatalogSeeder(dbContext));
+            new CatalogSeeder(dbContext),
+            new OrderSeeder(dbContext, TimeProvider.System));
 
         await seeder.SeedAsync();
         await seeder.SeedAsync();

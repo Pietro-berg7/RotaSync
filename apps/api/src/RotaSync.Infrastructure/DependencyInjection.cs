@@ -38,6 +38,9 @@ public static class DependencyInjection
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IDashboardReadRepository, DashboardReadRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
@@ -45,6 +48,7 @@ public static class DependencyInjection
 
         services.AddScoped<UserSeeder>();
         services.AddScoped<CatalogSeeder>();
+        services.AddScoped<OrderSeeder>();
         services.AddScoped<DatabaseSeeder>();
 
         return services;
