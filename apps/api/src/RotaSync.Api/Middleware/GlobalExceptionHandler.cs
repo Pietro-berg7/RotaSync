@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using RotaSync.Domain.Common.Exceptions;
 
 namespace RotaSync.Api.Middleware;
@@ -25,6 +26,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found", exception.Message),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict", exception.Message),
+            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Conflict", "The resource was modified by another user. Please refresh and try again."),
             UnprocessableEntityException => (StatusCodes.Status422UnprocessableEntity, "Unprocessable entity", exception.Message),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", exception.Message),
             DomainException => (StatusCodes.Status400BadRequest, "Domain rule violation", exception.Message),
@@ -58,6 +60,14 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 .ToDictionary(
                     g => g.Key,
                     g => g.Select(e => e.ErrorMessage).ToArray());
+        }
+        else if (exception is ConflictException conflictException && !string.IsNullOrWhiteSpace(conflictException.Code))
+        {
+            problemDetails.Extensions["code"] = conflictException.Code;
+        }
+        else if (exception is DbUpdateConcurrencyException)
+        {
+            problemDetails.Extensions["code"] = ConflictCodes.VersionConflict;
         }
 
         httpContext.Response.StatusCode = statusCode;

@@ -4,6 +4,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using RotaSync.Api.Middleware;
 using RotaSync.Domain.Common.Exceptions;
@@ -85,5 +86,74 @@ public class GlobalExceptionHandlerTests
             .Should().BeEquivalentTo(["Email is required.", "Email format is invalid."]);
         errors.GetProperty("Password").EnumerateArray().Select(e => e.GetString())
             .Should().BeEquivalentTo(["Password is required."]);
+    }
+
+    [Theory]
+    [InlineData(ConflictCodes.InsufficientStock)]
+    [InlineData(ConflictCodes.InvalidOrderTransition)]
+    [InlineData(ConflictCodes.VersionConflict)]
+    public async Task TryHandleAsync_ShouldIncludeCodeExtension_WhenConflictExceptionHasCode(string expectedCode)
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/orders/approve";
+        context.Response.Body = new MemoryStream();
+
+        var exception = new ConflictException("Conflict with business code.", expectedCode);
+
+        var handled = await handler.TryHandleAsync(context, exception, CancellationToken.None);
+
+        handled.Should().BeTrue();
+        context.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        context.Response.ContentType.Should().StartWith("application/problem+json");
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        document.RootElement.GetProperty("status").GetInt32().Should().Be(StatusCodes.Status409Conflict);
+        document.RootElement.GetProperty("title").GetString().Should().Be("Conflict");
+        document.RootElement.GetProperty("code").GetString().Should().Be(expectedCode);
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_ShouldOmitCodeExtension_WhenConflictExceptionHasNoCode()
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/products";
+        context.Response.Body = new MemoryStream();
+
+        var exception = new ConflictException("Duplicate SKU.");
+
+        var handled = await handler.TryHandleAsync(context, exception, CancellationToken.None);
+
+        handled.Should().BeTrue();
+        context.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        document.RootElement.TryGetProperty("code", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_ShouldMapDbUpdateConcurrencyExceptionToVersionConflict()
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/orders/123/approve";
+        context.Response.Body = new MemoryStream();
+
+        var exception = new DbUpdateConcurrencyException("Row version mismatch.");
+
+        var handled = await handler.TryHandleAsync(context, exception, CancellationToken.None);
+
+        handled.Should().BeTrue();
+        context.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        context.Response.ContentType.Should().StartWith("application/problem+json");
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        document.RootElement.GetProperty("status").GetInt32().Should().Be(StatusCodes.Status409Conflict);
+        document.RootElement.GetProperty("title").GetString().Should().Be("Conflict");
+        document.RootElement.GetProperty("code").GetString().Should().Be(ConflictCodes.VersionConflict);
     }
 }
