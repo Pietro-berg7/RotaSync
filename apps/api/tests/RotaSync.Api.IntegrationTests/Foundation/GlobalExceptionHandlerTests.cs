@@ -1,0 +1,50 @@
+using System.Text.Json;
+using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
+using RotaSync.Api.Middleware;
+using RotaSync.Domain.Common.Exceptions;
+
+namespace RotaSync.Api.IntegrationTests.Foundation;
+
+public class GlobalExceptionHandlerTests
+{
+    public static TheoryData<Exception, int, string> ExceptionCases => new()
+    {
+        { new DomainException("Invalid rule"), StatusCodes.Status400BadRequest, "Domain rule violation" },
+        { new ForbiddenException("Forbidden action"), StatusCodes.Status403Forbidden, "Forbidden" },
+        { new NotFoundException("Entity missing"), StatusCodes.Status404NotFound, "Resource not found" },
+        { new ConflictException("Version mismatch"), StatusCodes.Status409Conflict, "Conflict" },
+        { new InvalidOperationException("Unexpected crash"), StatusCodes.Status500InternalServerError, "Internal server error" }
+    };
+
+    [Theory]
+    [MemberData(nameof(ExceptionCases))]
+    public async Task TryHandleAsync_ShouldMapExceptionToProblemDetails(
+        Exception exception,
+        int expectedStatus,
+        string expectedTitle)
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/test";
+        context.Response.Body = new MemoryStream();
+
+        var handled = await handler.TryHandleAsync(context, exception, CancellationToken.None);
+
+        handled.Should().BeTrue();
+        context.Response.StatusCode.Should().Be(expectedStatus);
+        context.Response.ContentType.Should().StartWith("application/problem+json");
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        var problem = await JsonSerializer.DeserializeAsync<ProblemDetails>(
+            context.Response.Body,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+        problem.Should().NotBeNull();
+        problem!.Status.Should().Be(expectedStatus);
+        problem.Title.Should().Be(expectedTitle);
+        problem.Instance.Should().Be("/api/test");
+    }
+}
