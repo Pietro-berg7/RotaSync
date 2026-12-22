@@ -17,6 +17,7 @@ export interface HttpAuthConfig {
   storage: ISecureTokenStorage;
   onSessionExpired?: () => void;
   onTokensRefreshed?: (tokens: { accessToken: string; refreshToken: string }) => void;
+  onForbidden?: () => void;
 }
 
 export interface CreateHttpClientOptions {
@@ -153,6 +154,11 @@ export function createHttpClient(options: CreateHttpClientOptions = {}): AxiosIn
     (response) => response,
     async (error: AxiosError) => {
       const originalRequest = error.config as RetryableRequestConfig | undefined;
+
+      if (error.response?.status === 403) {
+        authConfig?.onForbidden?.();
+        return Promise.reject(error);
+      }
 
       if (
         !authConfig ||

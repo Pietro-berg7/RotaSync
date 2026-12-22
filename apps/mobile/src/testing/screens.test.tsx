@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { httpClient } from '@/core/api/http-client';
 import { runMigrations } from '@/core/database/migrations';
 import type { AuthContextValue } from '@/features/auth/auth-context';
+import { hasPermission } from '@/features/auth/permissions';
 import { LoginScreen } from '@/features/auth/screens/login-screen';
 import { CustomersScreen } from '@/features/customers/screens/customers-screen';
 import { ProductsScreen } from '@/features/products/screens/products-screen';
@@ -29,18 +30,22 @@ jest.mock('@/providers/network-provider', () => ({
 const SYNC_TIME = '2026-12-22T15:30:00.000Z';
 
 function createAuthMock(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
+  const defaultUser = overrides.user ?? {
+    id: 'u-1',
+    name: 'Vendedor Rota',
+    email: 'seller@rotasync.dev',
+    role: 'Seller' as const,
+  };
+
   return {
-    user: {
-      id: 'u-1',
-      name: 'Vendedor Rota',
-      email: 'seller@rotasync.dev',
-      role: 'Seller',
-    },
+    user: defaultUser,
     isLoading: false,
     sessionExpiredMessage: null,
     clearSessionExpiredMessage: jest.fn(),
     login: jest.fn(),
     logout: jest.fn(async () => ({ status: 'logged_out' as const })),
+    can: (resource, action) => hasPermission(defaultUser, resource, action),
+    refreshPermissions: jest.fn(async () => undefined),
     db: null,
     catalogSyncService: null,
     ...overrides,

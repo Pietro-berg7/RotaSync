@@ -1,8 +1,11 @@
+import type { UserPermissions } from './permissions';
+
 export interface UserIdentity {
   id: string;
   name: string;
   email: string;
   role: 'Admin' | 'Seller' | string;
+  permissions?: UserPermissions;
 }
 
 export interface AuthResponse {

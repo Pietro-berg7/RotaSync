@@ -30,7 +30,8 @@ function getStockBadgeVariant(stockQty: number): BadgeVariant {
 }
 
 export function ProductsScreen({ lastSyncTrigger }: ProductsScreenProps) {
-  const { db } = useAuth();
+  const { db, can } = useAuth();
+  const canReadProducts = can('products', 'read');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 250);
 
@@ -41,7 +42,7 @@ export function ProductsScreen({ lastSyncTrigger }: ProductsScreenProps) {
 
   const loadLocalProducts = useCallback(
     async (query: string) => {
-      if (!db) {
+      if (!db || !canReadProducts) {
         setProducts([]);
         setLastSyncAt(null);
         setIsLoading(false);
@@ -59,7 +60,7 @@ export function ProductsScreen({ lastSyncTrigger }: ProductsScreenProps) {
       setProducts(rows);
       setLastSyncAt(syncTime);
     },
-    [db]
+    [db, canReadProducts]
   );
 
   useEffect(() => {
@@ -92,6 +93,23 @@ export function ProductsScreen({ lastSyncTrigger }: ProductsScreenProps) {
   }, [loadLocalProducts, debouncedSearch]);
 
   const hasSearch = debouncedSearch.trim().length > 0;
+
+  if (!canReadProducts) {
+    return (
+      <View className="flex-1 bg-bg px-4 pt-4">
+        <View className="mb-3 flex-row items-center justify-between">
+          <Text className="text-2xl font-bold text-text">Produtos</Text>
+          <NetworkStatusBadge />
+        </View>
+        <View className="flex-1 justify-center pb-8">
+          <EmptyState
+            title="Acesso não permitido"
+            description="Você não tem permissão para consultar produtos."
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1 bg-bg px-4 pt-4">

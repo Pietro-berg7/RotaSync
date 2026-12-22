@@ -1,11 +1,15 @@
+import { isNetworkError } from '@/core/api/api-error';
 import {
+  clearCustomersTable,
   clearLocalDatabase,
+  clearProductsTable,
   countPendingOrFailedOrders,
 } from '@/core/database/clear-database';
 import type { ISqliteDatabase } from '@/core/database/types';
 import type { ISecureTokenStorage } from '@/core/storage/secure-storage';
 
 import * as authApi from './auth-api';
+import { hasPermission } from './permissions';
 import type { LogoutGuardResult, UserIdentity } from './types';
 
 export interface SessionServiceDeps {
@@ -32,6 +36,11 @@ export class SessionService {
       password,
     });
 
+    const previousUser = await this.storage.getUser();
+    if (previousUser && previousUser.id !== response.user.id) {
+      await clearLocalDatabase(this.db);
+    }
+
     await this.storage.saveSession(
       response.accessToken,
       response.refreshToken,
@@ -39,6 +48,47 @@ export class SessionService {
     );
 
     return response.user;
+  }
+
+  async syncPermissionsFromServer(): Promise<UserIdentity | null> {
+    const [previousUser, accessToken, refreshToken] = await Promise.all([
+      this.storage.getUser(),
+      this.storage.getAccessToken(),
+      this.storage.getRefreshToken(),
+    ]);
+
+    if (!accessToken || !refreshToken) {
+      return null;
+    }
+
+    let nextUser: UserIdentity;
+    try {
+      nextUser = await this.api.getMeRequest();
+    } catch (error) {
+      if (isNetworkError(error)) {
+        return null;
+      }
+      throw error;
+    }
+
+    const hadCustomersRead = previousUser
+      ? hasPermission(previousUser, 'customers', 'read')
+      : true;
+    const hasCustomersRead = hasPermission(nextUser, 'customers', 'read');
+    if (hadCustomersRead && !hasCustomersRead) {
+      await clearCustomersTable(this.db);
+    }
+
+    const hadProductsRead = previousUser
+      ? hasPermission(previousUser, 'products', 'read')
+      : true;
+    const hasProductsRead = hasPermission(nextUser, 'products', 'read');
+    if (hadProductsRead && !hasProductsRead) {
+      await clearProductsTable(this.db);
+    }
+
+    await this.storage.saveSession(accessToken, refreshToken, nextUser);
+    return nextUser;
   }
 
   async restoreSession(): Promise<UserIdentity | null> {

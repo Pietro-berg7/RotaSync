@@ -23,7 +23,8 @@ export interface CustomersScreenProps {
 }
 
 export function CustomersScreen({ lastSyncTrigger }: CustomersScreenProps) {
-  const { db } = useAuth();
+  const { db, can } = useAuth();
+  const canReadCustomers = can('customers', 'read');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 250);
 
@@ -34,7 +35,7 @@ export function CustomersScreen({ lastSyncTrigger }: CustomersScreenProps) {
 
   const loadLocalCustomers = useCallback(
     async (query: string) => {
-      if (!db) {
+      if (!db || !canReadCustomers) {
         setCustomers([]);
         setLastSyncAt(null);
         setIsLoading(false);
@@ -52,7 +53,7 @@ export function CustomersScreen({ lastSyncTrigger }: CustomersScreenProps) {
       setCustomers(rows);
       setLastSyncAt(syncTime);
     },
-    [db]
+    [db, canReadCustomers]
   );
 
   useEffect(() => {
@@ -85,6 +86,23 @@ export function CustomersScreen({ lastSyncTrigger }: CustomersScreenProps) {
   }, [loadLocalCustomers, debouncedSearch]);
 
   const hasSearch = debouncedSearch.trim().length > 0;
+
+  if (!canReadCustomers) {
+    return (
+      <View className="flex-1 bg-bg px-4 pt-4">
+        <View className="mb-3 flex-row items-center justify-between">
+          <Text className="text-2xl font-bold text-text">Clientes</Text>
+          <NetworkStatusBadge />
+        </View>
+        <View className="flex-1 justify-center pb-8">
+          <EmptyState
+            title="Acesso não permitido"
+            description="Você não tem permissão para consultar clientes."
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1 bg-bg px-4 pt-4">
