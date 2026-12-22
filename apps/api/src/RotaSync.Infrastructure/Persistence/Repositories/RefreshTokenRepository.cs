@@ -36,4 +36,16 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
             token.Revoke(revokedAtUtc);
         }
     }
+
+    public async Task RevokeAllByUserIdAsync(Guid userId, DateTime revokedAt, CancellationToken ct = default)
+    {
+        var activeTokens = await _dbContext.RefreshTokens
+            .Where(token => token.UserId == userId && token.RevokedAt == null)
+            .ToListAsync(ct);
+
+        foreach (var token in activeTokens)
+        {
+            token.Revoke(revokedAt);
+        }
+    }
 }
