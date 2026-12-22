@@ -1,4 +1,4 @@
-.PHONY: help setup up down logs migrate seed test test-all reset web mobile mobile-android
+.PHONY: help setup up down logs migrate seed test test-all e2e reset web mobile mobile-android
 
 .DEFAULT_GOAL := help
 
@@ -15,6 +15,7 @@ help: ## Lista todos os alvos disponíveis
 	@echo   seed         Executa o seed idempotente de usuarios no container da API
 	@echo   test         Executa testes unitarios e de integracao da API
 	@echo   test-all     Executa todas as suites de testes disponiveis no monorepo
+	@echo   e2e          Executa testes E2E com Playwright contra a stack Docker em execucao
 	@echo   web            Inicia o painel web em modo desenvolvimento (Vite)
 	@echo   mobile         Inicia o app mobile em modo desenvolvimento (Expo)
 	@echo   mobile-android Inicia o app mobile no emulador Android (Expo)
@@ -48,6 +49,10 @@ test: ## Executa testes unitarios, arquitetura e integracao da API (PostgreSQL i
 test-all: test ## Executa todas as suites de testes disponiveis no monorepo
 	npm --prefix apps/web test
 	npm --prefix apps/mobile test
+	npm --prefix apps/web run test:e2e
+
+e2e: ## Executa testes E2E com Playwright contra a stack Docker em execucao
+	npm --prefix apps/web run test:e2e
 
 web: ## Inicia o painel web em modo desenvolvimento (Vite)
 	npm --prefix apps/web run dev

@@ -493,3 +493,4 @@ build/
 .expo/
 .vite/
 *.tsbuildinfo
+playwright-report/
