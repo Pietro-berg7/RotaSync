@@ -38,8 +38,10 @@
   - `Web (React + Vite)` — verde
   - `Mobile (Expo + React Native)` — verde
   - `E2E (Playwright + Isolated Docker Stack)` — verde
+- [x] Commit validado da `v1.0.0`: `fc01b52` — [CI 51192219530](https://github.com/Pietro-berg7/RotaSync/actions/runs/51192219530) com os 4 jobs verdes (`api`, `web`, `mobile`, `e2e`).
+- [x] Tag e Release [`v1.0.0`](https://github.com/Pietro-berg7/RotaSync/releases/tag/v1.0.0) publicadas com [release-v1.0.0.md](release-v1.0.0.md).
 
-## Pendências externas opcionais (dependem do usuário)
+## Decisões de publicação
 
-- [ ] Criação da tag e Release `v1.0.0` no GitHub com [release-v1.0.0.md](release-v1.0.0.md).
-- [ ] Gravação do vídeo de 2–3 min e link real nos READMEs (e deploy opcional).
+- Vídeo de demonstração: **não haverá gravação**. Os READMEs permanecem sem link de vídeo.
+- [ ] Deploy demo: opcional e ainda pendente de decisão.

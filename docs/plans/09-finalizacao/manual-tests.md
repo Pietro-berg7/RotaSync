@@ -38,4 +38,5 @@
 
 - [ ] `git push` para disparar os 3 jobs remotos da CI no GitHub Actions (`api`, `web`, `mobile`).
 - [ ] Ensaio destrutivo `make reset` → `make setup` em ambiente descartável (não executado para preservar o banco local atual).
-- [ ] Gravação do vídeo de demonstração e eventual deploy (roteiro em [demo-checklist.md](demo-checklist.md)).
+- [x] Vídeo de demonstração: não será gravado (decisão registrada em [demo-checklist.md](demo-checklist.md)).
+- [ ] Deploy demo: opcional e ainda pendente de decisão.

@@ -265,13 +265,13 @@
 
 ### Entrega 6 — Publicação Remota, Conferência da CI, Release `v1.0.0` e Vídeo (Requer Ação/Autorização Externa)
 
-#### [ ] T06: Publicar commits no GitHub, conferir os 4 jobs da CI (`api`, `web`, `mobile`, `e2e`), publicar release `v1.0.0` e atualizar link do vídeo nos READMEs
+#### [x] T06: Publicar commits no GitHub, conferir os 4 jobs da CI (`api`, `web`, `mobile`, `e2e`) e publicar release `v1.0.0`
 - **Dependências:** `T05` + **autorização/execução externa do usuário** (`git push` é bloqueado por regra local do terminal; release, vídeo e deploy opcional dependem de conta/gravação do usuário).
 - **Ações:**
   1. Usuário executa `git push origin main`.
   2. Conferir no GitHub Actions que os 4 jobs (`api`, `web`, `mobile`, `e2e`) passaram no commit publicado e registrar o ID/URL da execução em `summary.md`.
   3. Criar tag `v1.0.0` e publicar Release usando `docs/plans/10-hardening-publicacao/release-v1.0.0.md`.
-  4. Gravar vídeo de 2–3 min (roteiro em `docs/plans/09-finalizacao/demo-checklist.md`) e incluir o link real em `README.md` e `README.en.md`.
+  4. Vídeo de 2–3 min: o usuário decidiu não gravar; os READMEs ficam sem link de vídeo.
   5. *(Opcional)* Publicar deploy demo com HTTPS/CORS/sandbox ou registrar explicitamente como opcional pendente.
 
 ---
@@ -322,10 +322,11 @@
 - [ ] `T01`–`T05` concluídas e commitadas em Conventional Commits.
 - [ ] 2× `make test-all` consecutivos verdes com banco de desenvolvimento intocado.
 - [ ] `git push origin main` executado pelo usuário e 4 jobs da CI (`api`, `web`, `mobile`, `e2e`) verdes no GitHub.
-- [ ] Release `v1.0.0` publicada no GitHub para o commit validado.
-- [ ] Vídeo de demonstração gravado e link adicionado em `README.md` e `README.en.md`.
+- [x] Release `v1.0.0` publicada no GitHub para o commit validado.
+- [x] Vídeo de demonstração: não haverá gravação; READMEs ficam sem link de vídeo.
 - [ ] Deploy demo publicado ou marcado explicitamente como opcional pendente.
 
 ### Bloqueios concretos
 - **`git push` / GitHub Actions remoto / GitHub Release:** a regra de segurança do terminal bloqueia `git push` pelo agente; a publicação no remoto e criação da Release `v1.0.0` dependem de execução pelo usuário (ou CLI `gh` autorizada por ele).
-- **Vídeo de demonstração e deploy opcional:** dependem de gravação/hospedagem externa do usuário.
+- **Vídeo de demonstração:** o usuário decidiu não gravar o vídeo da `v1.0.0`.
+- **Deploy opcional:** depende de hospedagem externa do usuário.
