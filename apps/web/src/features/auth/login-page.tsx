@@ -56,6 +56,7 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -64,6 +65,12 @@ export function LoginPage() {
       password: '',
     },
   });
+
+  const fillDemoCredentials = (email: string, password: string) => {
+    setFormError(null);
+    setValue('email', email, { shouldValidate: true });
+    setValue('password', password, { shouldValidate: true });
+  };
 
   const onSubmit = async (values: LoginFormValues) => {
     setFormError(null);
@@ -149,6 +156,41 @@ export function LoginPage() {
             >
               Entrar
             </Button>
+
+            <div className="pt-2">
+              <div className="relative flex items-center py-2">
+                <div className="flex-grow border-t border-border" />
+                <span className="mx-3 shrink-0 text-xs font-medium text-muted">
+                  Acesso rápido de teste
+                </span>
+                <div className="flex-grow border-t border-border" />
+              </div>
+
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() =>
+                    fillDemoCredentials('admin@rotasync.dev', 'Admin@123')
+                  }
+                >
+                  Preencher Admin de teste
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() =>
+                    fillDemoCredentials('seller@rotasync.dev', 'Seller@123')
+                  }
+                >
+                  Preencher Vendedor de teste
+                </Button>
+              </div>
+            </div>
           </form>
         </Card>
 
