@@ -6,22 +6,22 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## Pré-requisitos
 
-- [ ] **Docker Desktop** aberto e com o daemon ativo (`docker info` responde sem erro).
-- [ ] Terminal posicionado na raiz do repositório (`c:\Workspaces\RotaSync`).
-- [ ] Para alvos `make` que usam shell POSIX (como `make setup`), usar **Git Bash** ou **WSL2**; os demais comandos funcionam tanto em **PowerShell** quanto em **Git Bash**.
+- [x] **Docker Desktop** aberto e com o daemon ativo (`docker info` responde sem erro).
+- [x] Terminal posicionado na raiz do repositório (`c:\Workspaces\RotaSync`).
+- [x] Para alvos `make` que usam shell POSIX (como `make setup`), usar **Git Bash** ou **WSL2**; os demais comandos funcionam tanto em **PowerShell** quanto em **Git Bash**.
 
 ---
 
 ## 1. Alvos do Makefile (`CA05`)
 
-- [ ] **1.1 Listar todos os alvos**
+- [x] **1.1 Listar todos os alvos**
   - Comando:
     ```bash
     make help
     ```
   - **Esperado:** exibe os 10 alvos (`help`, `setup`, `up`, `down`, `logs`, `migrate`, `seed`, `test`, `test-all`, `reset`), incluindo `test-all`.
 
-- [ ] **1.2 Validar aviso de `make seed` nesta etapa**
+- [x] **1.2 Validar aviso de `make seed` nesta etapa**
   - Comando:
     ```bash
     make seed
@@ -32,7 +32,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## 2. Subida em ambiente limpo e preservação do `.env` (`CA01`)
 
-- [ ] **2.1 Testar criação automática do `.env` (em ambiente limpo)**
+- [x] **2.1 Testar criação automática do `.env` (em ambiente limpo)**
   - Remover `.env` (se existir) e rodar em **Git Bash**:
     ```bash
     rm -f .env
@@ -43,14 +43,14 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
     - `rotasync-db` sobe e fica com status `healthy`.
     - `rotasync-api` sobe somente após `rotasync-db` estar saudável.
 
-- [ ] **2.2 Testar preservação de `.env` existente**
+- [x] **2.2 Testar preservação de `.env` existente**
   - Adicionar um comentário temporário no final do `.env` (ex.: `# teste-preservacao`) e rodar novamente em **Git Bash**:
     ```bash
     make setup
     ```
   - **Esperado:** exibe `.env ja existe (mantido)` e o comentário temporário continua intacto (remover o comentário depois).
 
-- [ ] **2.3 Conferir aplicação automática da migration nos logs**
+- [x] **2.3 Conferir aplicação automática da migration nos logs**
   - Comando:
     ```bash
     docker compose logs api
@@ -61,7 +61,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
     - `Database migrations applied successfully.`
     - `Now listening on: http://[::]:8080`
 
-- [ ] **2.4 Conferir tabela `__EFMigrationsHistory` diretamente no PostgreSQL**
+- [x] **2.4 Conferir tabela `__EFMigrationsHistory` diretamente no PostgreSQL**
   - Comando:
     ```bash
     docker exec -it rotasync-db psql -U rotasync -d rotasync -c 'SELECT * FROM "__EFMigrationsHistory";'
@@ -72,7 +72,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## 3. Health Check — `200 OK`, queda `503` e recuperação (`CA02`)
 
-- [ ] **3.1 Saúde com PostgreSQL ativo**
+- [x] **3.1 Saúde com PostgreSQL ativo**
   - Comando:
     ```bash
     curl -i http://localhost:5000/health
@@ -80,7 +80,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
     *(No PowerShell, usar `curl.exe -i http://localhost:5000/health`.)*
   - **Esperado:** `HTTP/1.1 200 OK` com corpo `Healthy`.
 
-- [ ] **3.2 Saúde após perda de conexão com o banco**
+- [x] **3.2 Saúde após perda de conexão com o banco**
   - Comandos:
     ```bash
     docker compose stop db
@@ -88,7 +88,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
     ```
   - **Esperado:** `HTTP/1.1 503 Service Unavailable` com corpo `Unhealthy`.
 
-- [ ] **3.3 Recuperação após religar o banco**
+- [x] **3.3 Recuperação após religar o banco**
   - Comandos:
     ```bash
     docker compose start db
@@ -103,11 +103,11 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## 4. Documentação OpenAPI e Scalar (`CA04`)
 
-- [ ] **4.1 Abrir interface Scalar no navegador**
+- [x] **4.1 Abrir interface Scalar no navegador**
   - Acessar: `http://localhost:5000/scalar` (redireciona para `/scalar/v1`).
   - **Esperado:** página do **Scalar** carrega normalmente com título **RotaSync API**, sem erros no console do navegador.
 
-- [ ] **4.2 Conferir documento OpenAPI JSON**
+- [x] **4.2 Conferir documento OpenAPI JSON**
   - Acessar ou testar via terminal:
     ```bash
     curl -i http://localhost:5000/openapi/v1.json
@@ -118,7 +118,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## 5. Suíte automatizada isolada (`CA03`, `CA04`, `CA05`)
 
-- [ ] **5.1 Executar `make test-all`**
+- [x] **5.1 Executar `make test-all`**
   - Comando:
     ```bash
     make test-all
@@ -130,7 +130,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
     - `RotaSync.Infrastructure.IntegrationTests` (1/1): filtro global de soft delete omitindo excluídos e `IgnoreQueryFilters()` retornando todos no PostgreSQL real (`CA03`).
     - `RotaSync.Api.IntegrationTests` (9/9): ProblemDetails `400`/`403`/`404`/`409`/`500`, `/health` `200`/`503` e `/scalar/v1` `200` (`CA02`, `CA04`).
 
-- [ ] **5.2 Confirmar que `make test-all` não interferiu no ambiente Compose**
+- [x] **5.2 Confirmar que `make test-all` não interferiu no ambiente Compose**
   - Comando:
     ```bash
     docker compose ps
@@ -141,7 +141,7 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## 6. Ciclo de vida dos containers (`down`, `up`, `logs`, `reset`)
 
-- [ ] **6.1 Parar preservando volumes (`make down` → `make up`)**
+- [x] **6.1 Parar preservando volumes (`make down` → `make up`)**
   - Comandos:
     ```bash
     make down
@@ -149,14 +149,14 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
     ```
   - **Esperado:** containers são recriados preservando o volume `rotasync_rotasync_pgdata`; nos logs da API a migration `InitialCreate` **não** é reaplicada (já consta em `__EFMigrationsHistory`).
 
-- [ ] **6.2 Acompanhar logs (`make logs`)**
+- [x] **6.2 Acompanhar logs (`make logs`)**
   - Comando:
     ```bash
     make logs
     ```
   - **Esperado:** exibe logs estruturados de `rotasync-db` e `rotasync-api` em tempo real (`Ctrl+C` para sair).
 
-- [ ] **6.3 Reset destrutivo (`make reset`)**
+- [x] **6.3 Reset destrutivo (`make reset`)**
   - Comando:
     ```bash
     make reset
@@ -170,25 +170,25 @@ Use esta checklist para validar manualmente toda a **Etapa 01** antes de avança
 
 ## 7. Conferência de Git, segurança e documentação
 
-- [ ] **7.1 Verificar que `.env` não é rastreado pelo Git**
+- [x] **7.1 Verificar que `.env` não é rastreado pelo Git**
   - Comando:
     ```bash
     git status
     ```
   - **Esperado:** `.env` **não** aparece em arquivos rastreados ou untracked.
 
-- [ ] **7.2 Verificar preservação de `docs/` e histórico de commits**
+- [x] **7.2 Verificar preservação de `docs/` e histórico de commits**
   - Comando:
     ```bash
     git log --oneline -n 10
     ```
   - **Esperado:** histórico limpo com commits pequenos no padrão Conventional Commits e pasta `docs/` preservada.
 
-- [ ] **7.3 Conferir `README.md` na raiz**
+- [x] **7.3 Conferir `README.md` na raiz**
   - Abrir `README.md` e validar que pré-requisitos, `make setup`, URLs (`/health`, `/scalar`) e `make test-all` estão corretos.
 
 ---
 
 ## Resultado final da validação manual
 
-- [ ] Todos os itens das seções 1 a 7 validados com sucesso — **Etapa 01 aprovada para avançar à Etapa 02**.
+- [x] Todos os itens das seções 1 a 7 validados com sucesso — **Etapa 01 aprovada para avançar à Etapa 02**.
