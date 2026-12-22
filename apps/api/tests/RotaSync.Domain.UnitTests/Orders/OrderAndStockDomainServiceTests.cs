@@ -189,6 +189,87 @@ public class OrderAndStockDomainServiceTests
         log.CreatedAt.Should().Be(NowUtc);
     }
 
+    [Fact]
+    public void UpdatePending_WhenPending_ShouldReplaceItemsRecalculateTotalAndUpdateTimestamp()
+    {
+        var order = CreateSampleOrder();
+        order.AddItem(Guid.NewGuid(), 1, 10.00m);
+        var newCustomerId = Guid.NewGuid();
+        var p1 = Guid.NewGuid();
+        var p2 = Guid.NewGuid();
+        var updatedAt = NowUtc.AddHours(2);
+
+        order.UpdatePending(
+            newCustomerId,
+            "  Atualizado  ",
+            [(p1, 2, 12.50m), (p2, 3, 5.00m)],
+            updatedAt);
+
+        order.CustomerId.Should().Be(newCustomerId);
+        order.Notes.Should().Be("Atualizado");
+        order.Items.Should().HaveCount(2);
+        order.Items.Select(i => i.ProductId).Should().Equal(p1, p2);
+        order.Total.Should().Be(40.00m);
+        order.UpdatedAt.Should().Be(updatedAt);
+    }
+
+    [Fact]
+    public void UpdatePending_WhenNotPending_ShouldThrowConflictExceptionWithInvalidOrderTransitionCode()
+    {
+        var approved = CreateSampleOrder();
+        approved.Approve();
+
+        var invoiced = CreateSampleOrder();
+        invoiced.Approve();
+        invoiced.Invoice();
+
+        var canceled = CreateSampleOrder();
+        canceled.Cancel();
+
+        var items = new (Guid ProductId, int Quantity, decimal UnitPrice)[] { (Guid.NewGuid(), 1, 10m) };
+        var actions = new Action[]
+        {
+            () => approved.UpdatePending(Guid.NewGuid(), null, items, NowUtc),
+            () => invoiced.UpdatePending(Guid.NewGuid(), null, items, NowUtc),
+            () => canceled.UpdatePending(Guid.NewGuid(), null, items, NowUtc)
+        };
+
+        foreach (var act in actions)
+        {
+            act.Should().Throw<ConflictException>()
+                .Which.Code.Should().Be(ConflictCodes.InvalidOrderTransition);
+        }
+    }
+
+    [Fact]
+    public void UpdatePending_WhenDuplicateProductsOrEmptyItemsOrEmptyCustomer_ShouldThrowDomainException()
+    {
+        var order = CreateSampleOrder();
+        var productId = Guid.NewGuid();
+
+        var duplicateAct = () => order.UpdatePending(
+            Guid.NewGuid(),
+            null,
+            [(productId, 1, 10m), (productId, 2, 10m)],
+            NowUtc);
+
+        var emptyItemsAct = () => order.UpdatePending(
+            Guid.NewGuid(),
+            null,
+            [],
+            NowUtc);
+
+        var emptyCustomerAct = () => order.UpdatePending(
+            Guid.Empty,
+            null,
+            [(productId, 1, 10m)],
+            NowUtc);
+
+        duplicateAct.Should().Throw<DomainException>();
+        emptyItemsAct.Should().Throw<DomainException>();
+        emptyCustomerAct.Should().Throw<DomainException>();
+    }
+
     private static Order CreateSampleOrder() =>
         Order.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), NowUtc, NowUtc);
 }

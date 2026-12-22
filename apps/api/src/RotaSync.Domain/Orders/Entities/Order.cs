@@ -130,6 +130,53 @@ public class Order : SoftDeletableEntity
         Status = OrderStatus.Canceled;
     }
 
+    public void UpdatePending(
+        Guid customerId,
+        string? notes,
+        IReadOnlyList<(Guid ProductId, int Quantity, decimal UnitPrice)> items,
+        DateTime updatedAtUtc)
+    {
+        if (Status != OrderStatus.Pending)
+        {
+            throw new ConflictException(
+                $"Order cannot be updated from status '{Status}'.",
+                ConflictCodes.InvalidOrderTransition);
+        }
+
+        if (customerId == Guid.Empty)
+        {
+            throw new DomainException("CustomerId is required.");
+        }
+
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0)
+        {
+            throw new DomainException("Order must contain at least one item.");
+        }
+
+        var seenProducts = new HashSet<Guid>();
+        var newItems = new List<OrderItem>(items.Count);
+        foreach (var item in items)
+        {
+            if (!seenProducts.Add(item.ProductId))
+            {
+                throw new DomainException($"Product '{item.ProductId}' is already present in this order.");
+            }
+
+            newItems.Add(OrderItem.Create(Id, item.ProductId, item.Quantity, item.UnitPrice));
+        }
+
+        var normalizedNotes = NormalizeNotes(notes);
+        var normalizedUpdatedAt = NormalizeUtc(updatedAtUtc);
+
+        _items.Clear();
+        _items.AddRange(newItems);
+        CustomerId = customerId;
+        Notes = normalizedNotes;
+        Total = _items.Sum(i => i.Total);
+        SetAuditTimestamps(normalizedUpdatedAt, isNew: false);
+    }
+
     private static string? NormalizeNotes(string? notes)
     {
         if (string.IsNullOrWhiteSpace(notes))

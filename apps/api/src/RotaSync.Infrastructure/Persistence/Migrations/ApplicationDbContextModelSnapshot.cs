@@ -178,8 +178,7 @@ namespace RotaSync.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SellerId", "ClientRequestId")
                         .IsUnique()
-                        .HasDatabaseName("ux_orders_seller_client_request")
-                        .HasFilter("\"IsDeleted\" = false");
+                        .HasDatabaseName("ux_orders_seller_client_request");
 
                     b.ToTable("orders", (string)null);
                 });
@@ -348,6 +347,10 @@ namespace RotaSync.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Permissions")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("Role")
                         .IsRequired()

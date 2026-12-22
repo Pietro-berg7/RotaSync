@@ -1,11 +1,20 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using RotaSync.Domain.Users.Entities;
+using RotaSync.Domain.Users.ValueObjects;
 
 namespace RotaSync.Infrastructure.Persistence.Configurations.Users;
 
 public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     public void Configure(EntityTypeBuilder<User> builder)
     {
         builder.ToTable("users");
@@ -32,6 +41,23 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.IsActive)
             .IsRequired()
             .HasDefaultValue(true);
+
+        var permissionsConverter = new ValueConverter<UserPermissions, string>(
+            v => JsonSerializer.Serialize(v, JsonOptions),
+            v => JsonSerializer.Deserialize<UserPermissions>(v, JsonOptions) ?? UserPermissions.DefaultSeller());
+
+        var permissionsComparer = new ValueComparer<UserPermissions>(
+            (a, b) => a == b,
+            v => v.GetHashCode(),
+            v => v);
+
+        builder.Property(user => user.Permissions)
+            .HasConversion(permissionsConverter)
+            .Metadata.SetValueComparer(permissionsComparer);
+
+        builder.Property(user => user.Permissions)
+            .HasColumnType("jsonb")
+            .IsRequired();
 
         builder.HasIndex(user => user.Email)
             .IsUnique()

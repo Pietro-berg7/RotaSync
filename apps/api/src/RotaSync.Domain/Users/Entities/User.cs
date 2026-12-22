@@ -1,5 +1,7 @@
 using RotaSync.Domain.Common.Entities;
+using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Users.Enums;
+using RotaSync.Domain.Users.ValueObjects;
 
 namespace RotaSync.Domain.Users.Entities;
 
@@ -10,6 +12,7 @@ public class User : SoftDeletableEntity
     public string PasswordHash { get; private set; } = string.Empty;
     public UserRole Role { get; private set; }
     public bool IsActive { get; private set; } = true;
+    public UserPermissions Permissions { get; private set; } = UserPermissions.DefaultSeller();
 
     private User() { }
 
@@ -25,7 +28,10 @@ public class User : SoftDeletableEntity
             Email = NormalizeEmail(email),
             PasswordHash = passwordHash,
             Role = role,
-            IsActive = true
+            IsActive = true,
+            Permissions = role == UserRole.Admin
+                ? UserPermissions.FullAccess()
+                : UserPermissions.DefaultSeller()
         };
     }
 
@@ -59,5 +65,18 @@ public class User : SoftDeletableEntity
     public void Activate()
     {
         IsActive = true;
+    }
+
+    public void UpdatePermissions(UserPermissions permissions)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        permissions.ValidateDependencies();
+
+        if (Role == UserRole.Admin)
+        {
+            throw new DomainException("Admin permissions cannot be restricted.");
+        }
+
+        Permissions = permissions;
     }
 }

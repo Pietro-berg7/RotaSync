@@ -26,8 +26,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.HasIndex(order => new { order.SellerId, order.ClientRequestId })
             .IsUnique()
-            .HasDatabaseName("ux_orders_seller_client_request")
-            .HasFilter("\"IsDeleted\" = false");
+            .HasDatabaseName("ux_orders_seller_client_request");
 
         builder.Property(order => order.CustomerId)
             .IsRequired();
