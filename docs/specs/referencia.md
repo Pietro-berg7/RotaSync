@@ -6,10 +6,11 @@
 
 Usar nomes, campos e dados fictícios originais. Não reutilizar código, telas, regras ou dados de sistemas da empresa.
 
-- Repositório único (monorepo): /api, /web, /mobile, /docs, docker-compose.yml, Makefile, README.md, .env.example.
-- API: .NET 10, ASP.NET Core Web API, EF Core 10 com Npgsql (escrita e migrations), Dapper (somente leituras do dashboard). Service + Repository, sem CQRS e sem MediatR.
+- Repositório único (monorepo): `/apps/api`, `/apps/web`, `/apps/mobile`, `/packages/api-contracts`, `/docs`, `docker-compose.yml`, `Makefile`, `README.md`, `.env.example`.
+- API: .NET 10, ASP.NET Core Web API, EF Core 10 com Npgsql (escrita e migrations), Dapper (somente leituras do dashboard). Clean Architecture + DDD leve (organização por domínio em `Domain`, `Infrastructure` e `Api`). Service + Repository, sem CQRS e sem MediatR (ver seção de conflitos/decisões se desejar alterar).
+- Testes da API: projetos separados (`RotaSync.Domain.UnitTests`, `RotaSync.Application.UnitTests`, `RotaSync.Infrastructure.IntegrationTests`, `RotaSync.Api.IntegrationTests`, `RotaSync.ArchitectureTests`), com `Directory.Build.props` e `Directory.Packages.props`.
 - Banco: PostgreSQL 17 (postgres:17-alpine).
-- Convenções da API: BaseEntity (Id Guid, CreatedAt, UpdatedAt, IsDeleted com soft delete e filtro global), erros em ProblemDetails (RFC 7807), health checks em /health, rate limiting, logs estruturados com Serilog, documentação OpenAPI com Scalar em /scalar.
+- Convenções da API: hierarquia `Entity` → `AuditableEntity` → `SoftDeletableEntity` (com filtro global apenas em `SoftDeletableEntity` e interceptor de auditoria), erros em ProblemDetails (RFC 7807), health checks em /health, rate limiting, logs estruturados com Serilog, documentação OpenAPI com Scalar em /scalar.
 - Web: React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query, react-hook-form com zod, Recharts.
 - Mobile: Expo (Expo Router), TypeScript, NativeWind, expo-sqlite, expo-secure-store, @react-native-community/netinfo.
 - Testes: xUnit, Moq e FluentAssertions na API; Vitest e Testing Library na web; Jest no mobile.
