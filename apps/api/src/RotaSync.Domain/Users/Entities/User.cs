@@ -35,6 +35,22 @@ public class User : SoftDeletableEntity
         return email.Trim().ToLowerInvariant();
     }
 
+    public void UpdateProfile(string name, string email, bool isActive)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        Name = name.Trim();
+        Email = NormalizeEmail(email);
+        IsActive = isActive;
+    }
+
+    public void UpdatePasswordHash(string passwordHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        PasswordHash = passwordHash;
+    }
+
     public void Deactivate()
     {
         IsActive = false;
