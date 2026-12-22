@@ -39,3 +39,7 @@ O RotaSync atende tanto o painel Web (Admin e Seller) quanto o app Mobile (Selle
 - **Negativas / Trade-offs:**
   - Uma leitura leve por PK (`users.Id`) em cada requisição autorizada por política granular (aceitável para o volume alvo; passível de cache de curta duração se o tráfego crescer).
   - Necessidade de manter `JWT_SECRET` com entropia adequada fora do controle de versão (`.env`).
+
+## Atualização (Etapa 10 — Hardening)
+
+`AuthService.RefreshAsync` passou a executar integralmente dentro de `ExecuteInTransactionAsync` usando `SELECT ... FOR UPDATE` (`GetByTokenHashForUpdateAsync` e `RevokeFamilyAsync` ordenado por `Id`). Na detecção de reuso ou usuário inativo, a transação retorna resultado discriminado (`Unauthorized`) para commitar a revogação da família **antes** de lançar `UnauthorizedException` (`401`). Sessões independentes (`FamilyId` distintas) permanecem válidas.

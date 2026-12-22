@@ -31,4 +31,4 @@ Rodar a suíte completa e registrar no roteiro manual os saldos e indicadores an
 
 Anterior · [08 · Pedidos offline e sincronização](08-mobile-pedidos.md)
 
-Com todos os critérios atendidos, concluir o roteiro e registrar as limitações conhecidas.
+Próxima etapa · [10 — Hardening e publicação](10-hardening-publicacao.md)

@@ -18,5 +18,6 @@
 | [07b — Permissões por vendedor](07b-permissoes-vendedor.md) | [Spec 07b](../specs/07b-permissoes-vendedor.md) | `docs/plans/07b-permissoes-vendedor/plan.md` |
 | [08 — Pedidos offline e sincronização](08-mobile-pedidos.md) | [Spec 08](../specs/08-mobile-pedidos.md) | `docs/plans/08-mobile-pedidos/plan.md` |
 | [09 — CI, validação e apresentação](09-finalizacao.md) | [Spec 09](../specs/09-finalizacao.md) | `docs/plans/09-finalizacao/plan.md` |
+| [10 — Hardening e publicação](10-hardening-publicacao.md) | [Spec 10](../specs/10-hardening-publicacao.md) | `docs/plans/10-hardening-publicacao/plan.md` |
 
 A [referência comum](../specs/referencia.md) é usada por todos os prompts. Cada plano tem seu próprio diretório para preservar o histórico das etapas.

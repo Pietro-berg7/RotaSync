@@ -44,3 +44,7 @@ Vendedores em campo precisam consultar clientes e produtos e registrar pedidos m
 - **Negativas / Trade-offs:**
   - O snapshot completo trafega todos os clientes e produtos ativos a cada sync (adequado ao porte atual; pode evoluir para sync incremental por cursor quando o catálogo crescer).
   - A trava *single-flight* protege apenas contra concorrência dentro da mesma instância do app em memória (a proteção real contra duplicidade é o índice único no servidor).
+
+## Atualização (Etapa 10 — Hardening)
+
+O proprietário dos dados locais (`local_data_owner_id` e `local_data_owner_email`) agora é persistido em `sync_meta` independentemente dos tokens do `SecureStore`. Após expiração (`401`), a mesma conta recupera suas pendências; outra conta recebe alerta explícito (`account_conflict`) antes de qualquer descarte (inclusive em bases legadas sem dono conhecido). Um contador monotônico `sessionEpoch` em `http-client`, `SessionService` (`saveUser` sem regravar tokens) e `SyncEngine` descarta respostas atrasadas de sessões antigas.

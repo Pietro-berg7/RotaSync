@@ -20,6 +20,7 @@ Leia a [referência comum](specs/referencia.md) e a spec da etapa. Execute as en
 | [07b · Permissões por vendedor e pedidos na web](specs/07b-permissoes-vendedor.md) | Criar pedidos na web e configurar por vendedor as ações de pedidos, produtos e clientes. |
 | [08 · Pedidos offline e sincronização](specs/08-mobile-pedidos.md) | Salvar pedidos sem conexão e enviá-los em ordem, inclusive após uma interrupção. |
 | [09 · CI, validação e apresentação](specs/09-finalizacao.md) | Entregar um projeto reproduzível e demonstrável, com testes e documentação de portfólio. |
+| [10 · Hardening e publicação](specs/10-hardening-publicacao.md) | Corrigir os achados da revisão, estabilizar os testes e publicar a versão 1.0.0. |
 
 ## Decisões de planejamento
 
