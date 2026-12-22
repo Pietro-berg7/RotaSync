@@ -23,6 +23,17 @@
 | **Aprovação na Web / API** | Admin aprovou `#1028` (`POST /api/orders/{id}/approve`) → status `Approved`, baixa exata no estoque e incremento no dashboard. |
 | **Ressync no App** | Pull-to-refresh em **Meus pedidos** atualizou `#1028` para **`Aprovado`** (badge azul) e snapshot atualizou o estoque local. |
 
+## Validação Web ponta a ponta via `agent-browser` (Etapa 09)
+
+| Métrica (`Pedido #1031` — `2x Achocolatado em Pó 400g`, `R$ 21,80`) | Antes | Depois | Resultado |
+| --- | --- | --- | --- |
+| Status do pedido `#1031` | `Pending` | `Approved` | OK |
+| Estoque `Achocolatado em Pó 400g` (`ROT-021`) | `111` | `109` | OK (`-2`) |
+| Dashboard `Total vendido` | `R$ 844,90` | `R$ 866,70` | OK (`+R$ 21,80`) |
+| Dashboard `Pedidos` | `18` | `19` | OK (`+1`) |
+| Dashboard `Ticket médio` | `R$ 46,94` | `R$ 45,62` | OK (`866,70 / 19`) |
+| Erros no console | — | `0` | OK |
+
 ## Pendentes do usuário (não executados automaticamente)
 
 - [ ] `git push` para disparar os 3 jobs remotos da CI no GitHub Actions (`api`, `web`, `mobile`).
