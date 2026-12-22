@@ -10,6 +10,7 @@ public class Product : SoftDeletableEntity
     public decimal Price { get; private set; }
     public int StockQty { get; private set; }
     public bool IsActive { get; private set; } = true;
+    public uint Version { get; private set; }
 
     private Product() { }
 
@@ -55,6 +56,44 @@ public class Product : SoftDeletableEntity
         }
 
         StockQty = (int)nextQty;
+    }
+
+    public void DebitStock(int quantity)
+    {
+        if (quantity <= 0)
+        {
+            throw new DomainException("Debit quantity must be greater than zero.");
+        }
+
+        if (StockQty < quantity)
+        {
+            throw new ConflictException(
+                $"Insufficient stock for product '{Sku}'. Available: {StockQty}, requested: {quantity}.",
+                ConflictCodes.InsufficientStock);
+        }
+
+        StockQty -= quantity;
+    }
+
+    public void CreditStock(int quantity)
+    {
+        if (quantity <= 0)
+        {
+            throw new DomainException("Credit quantity must be greater than zero.");
+        }
+
+        var nextQty = (long)StockQty + quantity;
+        if (nextQty > int.MaxValue)
+        {
+            throw new DomainException("Stock quantity exceeds the maximum allowed value.");
+        }
+
+        StockQty = (int)nextQty;
+    }
+
+    public void SetVersion(uint version)
+    {
+        Version = version;
     }
 
     public static string NormalizeSku(string sku)
