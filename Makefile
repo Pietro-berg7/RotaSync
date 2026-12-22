@@ -12,7 +12,7 @@ help: ## Lista todos os alvos disponíveis
 	@echo   down         Para e remove containers preservando volumes
 	@echo   logs         Acompanha logs dos containers
 	@echo   migrate      Aplica migrations do EF Core contra o PostgreSQL
-	@echo   seed         Executa o seed inicial - implementado na etapa 02
+	@echo   seed         Executa o seed idempotente de usuarios no container da API
 	@echo   test         Executa testes unitarios e de integracao da API
 	@echo   test-all     Executa todas as suites de testes disponiveis no monorepo
 	@echo   reset        DESTRUTIVO: apaga volumes do banco e recria o ambiente
@@ -36,8 +36,8 @@ migrate: ## Aplica migrations do EF Core contra o PostgreSQL
 		--project apps/api/src/RotaSync.Infrastructure/RotaSync.Infrastructure.csproj \
 		--startup-project apps/api/src/RotaSync.Api/RotaSync.Api.csproj
 
-seed: ## Executa o seed inicial (implementado a partir da etapa 02)
-	@echo "Seed de dados sera implementado a partir da etapa 02 (autenticacao)."
+seed: ## Executa o seed idempotente no container da API
+	docker compose exec api dotnet RotaSync.Api.dll --seed
 
 test: ## Executa testes unitarios, arquitetura e integracao da API (PostgreSQL isolado via Testcontainers)
 	dotnet test apps/api/RotaSync.sln

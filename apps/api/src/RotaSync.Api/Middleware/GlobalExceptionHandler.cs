@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using RotaSync.Domain.Common.Exceptions;
@@ -20,6 +21,8 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
     {
         var (statusCode, title, detail) = exception switch
         {
+            ValidationException => (StatusCodes.Status400BadRequest, "Validation failed", "One or more validation errors occurred."),
+            UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found", exception.Message),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict", exception.Message),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", exception.Message),
@@ -33,7 +36,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
         else
         {
-            _logger.LogWarning(exception, "Business exception ({StatusCode}) on {Path}: {Message}",
+            _logger.LogWarning(exception, "Request error ({StatusCode}) on {Path}: {Message}",
                 statusCode, httpContext.Request.Path, exception.Message);
         }
 
@@ -46,6 +49,15 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             Instance = httpContext.Request.Path
         };
         problemDetails.Extensions["traceId"] = httpContext.TraceIdentifier;
+
+        if (exception is ValidationException validationException)
+        {
+            problemDetails.Extensions["errors"] = validationException.Errors
+                .GroupBy(e => e.PropertyName)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(e => e.ErrorMessage).ToArray());
+        }
 
         httpContext.Response.StatusCode = statusCode;
         httpContext.Response.ContentType = "application/problem+json";

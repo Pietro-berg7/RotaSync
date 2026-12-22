@@ -1,5 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
+using FluentValidation;
+using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,7 +14,13 @@ public class GlobalExceptionHandlerTests
 {
     public static TheoryData<Exception, int, string> ExceptionCases => new()
     {
+        {
+            new ValidationException([new ValidationFailure("Email", "Email is invalid.")]),
+            StatusCodes.Status400BadRequest,
+            "Validation failed"
+        },
         { new DomainException("Invalid rule"), StatusCodes.Status400BadRequest, "Domain rule violation" },
+        { new UnauthorizedException("Invalid credentials"), StatusCodes.Status401Unauthorized, "Unauthorized" },
         { new ForbiddenException("Forbidden action"), StatusCodes.Status403Forbidden, "Forbidden" },
         { new NotFoundException("Entity missing"), StatusCodes.Status404NotFound, "Resource not found" },
         { new ConflictException("Version mismatch"), StatusCodes.Status409Conflict, "Conflict" },
@@ -46,5 +54,35 @@ public class GlobalExceptionHandlerTests
         problem!.Status.Should().Be(expectedStatus);
         problem.Title.Should().Be(expectedTitle);
         problem.Instance.Should().Be("/api/test");
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_ShouldIncludeValidationErrorsExtension()
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/auth/login";
+        context.Response.Body = new MemoryStream();
+
+        var exception = new ValidationException(
+        [
+            new ValidationFailure("Email", "Email is required."),
+            new ValidationFailure("Email", "Email format is invalid."),
+            new ValidationFailure("Password", "Password is required.")
+        ]);
+
+        var handled = await handler.TryHandleAsync(context, exception, CancellationToken.None);
+
+        handled.Should().BeTrue();
+        context.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        var errors = document.RootElement.GetProperty("errors");
+
+        errors.GetProperty("Email").EnumerateArray().Select(e => e.GetString())
+            .Should().BeEquivalentTo(["Email is required.", "Email format is invalid."]);
+        errors.GetProperty("Password").EnumerateArray().Select(e => e.GetString())
+            .Should().BeEquivalentTo(["Password is required."]);
     }
 }

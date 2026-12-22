@@ -30,6 +30,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-rotasync};Username=${POSTGRES_USER:-rotasync};Password=${POSTGRES_PASSWORD:-rotasync_dev_password}
       Database__AutoMigrate: "true"
+      Database__AutoSeed: "true"
+      Jwt__Secret: ${JWT_SECRET:-change-this-development-secret-key-with-at-least-32-chars}
+      ForwardedHeaders__TrustPrivateNetworks: "true"
     ports:
       - "${API_PORT:-5000}:8080"
 
