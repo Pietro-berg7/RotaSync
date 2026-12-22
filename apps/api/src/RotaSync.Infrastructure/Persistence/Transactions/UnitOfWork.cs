@@ -1,4 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using RotaSync.Application.Common.Abstractions.Persistence;
+using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Infrastructure.Persistence.Context;
 
 namespace RotaSync.Infrastructure.Persistence.Transactions;
@@ -12,9 +15,16 @@ public sealed class UnitOfWork : IUnitOfWork
         _dbContext = dbContext;
     }
 
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
+        {
+            throw new ConflictException("A record with the same unique value already exists.");
+        }
     }
 
     public async Task<T> ExecuteInTransactionAsync<T>(

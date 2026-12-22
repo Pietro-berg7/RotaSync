@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using RotaSync.Domain.Common.Entities;
+using RotaSync.Domain.Customers.Entities;
+using RotaSync.Domain.Products.Entities;
 using RotaSync.Domain.Users.Entities;
 
 namespace RotaSync.Infrastructure.Persistence.Context;
@@ -18,6 +20,10 @@ public class ApplicationDbContext : DbContext
     public DbSet<User> Users => Set<User>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<Customer> Customers => Set<Customer>();
+
+    public DbSet<Product> Products => Set<Product>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
