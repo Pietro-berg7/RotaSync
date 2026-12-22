@@ -65,35 +65,36 @@ public sealed class AuthService(
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var tokenHash = jwtTokenService.HashToken(request.RefreshToken);
-        var existingToken = await refreshTokenRepository.GetByTokenHashAsync(tokenHash, ct);
 
-        if (existingToken is null)
+        var result = await unitOfWork.ExecuteInTransactionAsync<(AuthResponse? Response, bool Unauthorized)>(async tokenCt =>
         {
-            throw new UnauthorizedException(InvalidRefreshTokenMessage);
-        }
+            var existingToken = await refreshTokenRepository.GetByTokenHashForUpdateAsync(tokenHash, tokenCt);
 
-        if (existingToken.IsRevoked)
-        {
-            await refreshTokenRepository.RevokeFamilyAsync(existingToken.FamilyId, now, ct);
-            await unitOfWork.SaveChangesAsync(ct);
-            throw new UnauthorizedException(InvalidRefreshTokenMessage);
-        }
+            if (existingToken is null)
+            {
+                return (null, true);
+            }
 
-        if (existingToken.IsExpired(now))
-        {
-            throw new UnauthorizedException(InvalidRefreshTokenMessage);
-        }
+            if (existingToken.IsRevoked)
+            {
+                await refreshTokenRepository.RevokeFamilyAsync(existingToken.FamilyId, now, tokenCt);
+                await unitOfWork.SaveChangesAsync(tokenCt);
+                return (null, true);
+            }
 
-        var user = await userRepository.GetByIdAsync(existingToken.UserId, ct);
-        if (user is null || !user.IsActive)
-        {
-            await refreshTokenRepository.RevokeFamilyAsync(existingToken.FamilyId, now, ct);
-            await unitOfWork.SaveChangesAsync(ct);
-            throw new UnauthorizedException(InvalidRefreshTokenMessage);
-        }
+            if (existingToken.IsExpired(now))
+            {
+                return (null, true);
+            }
 
-        return await unitOfWork.ExecuteInTransactionAsync(async tokenCt =>
-        {
+            var user = await userRepository.GetByIdAsync(existingToken.UserId, tokenCt);
+            if (user is null || !user.IsActive)
+            {
+                await refreshTokenRepository.RevokeFamilyAsync(existingToken.FamilyId, now, tokenCt);
+                await unitOfWork.SaveChangesAsync(tokenCt);
+                return (null, true);
+            }
+
             var accessToken = jwtTokenService.GenerateAccessToken(user, out var expiresIn);
             var newRawRefreshToken = jwtTokenService.GenerateRefreshToken();
             var newTokenHash = jwtTokenService.HashToken(newRawRefreshToken);
@@ -111,8 +112,15 @@ public sealed class AuthService(
             await refreshTokenRepository.AddAsync(nextToken, tokenCt);
             await unitOfWork.SaveChangesAsync(tokenCt);
 
-            return new AuthResponse(accessToken, newRawRefreshToken, expiresIn, ToIdentityDto(user));
+            return (new AuthResponse(accessToken, newRawRefreshToken, expiresIn, ToIdentityDto(user)), false);
         }, ct);
+
+        if (result.Unauthorized || result.Response is null)
+        {
+            throw new UnauthorizedException(InvalidRefreshTokenMessage);
+        }
+
+        return result.Response;
     }
 
     public async Task LogoutAsync(LogoutRequest request, CancellationToken ct = default)

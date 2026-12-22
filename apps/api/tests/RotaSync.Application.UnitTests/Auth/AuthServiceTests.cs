@@ -32,8 +32,11 @@ public class AuthServiceTests
     public AuthServiceTests()
     {
         _unitOfWork
-            .Setup(x => x.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<AuthResponse>>>(), It.IsAny<CancellationToken>()))
-            .Returns<Func<CancellationToken, Task<AuthResponse>>, CancellationToken>((operation, ct) => operation(ct));
+            .Setup(x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>, CancellationToken>(
+                (operation, ct) => operation(ct));
 
         _jwtTokenService
             .Setup(x => x.GenerateAccessToken(It.IsAny<User>(), out It.Ref<int>.IsAny))
@@ -141,7 +144,7 @@ public class AuthServiceTests
         _jwtTokenService.Setup(x => x.HashToken("old-raw")).Returns("old-hash");
         _jwtTokenService.Setup(x => x.GenerateRefreshToken()).Returns("new-raw");
         _jwtTokenService.Setup(x => x.HashToken("new-raw")).Returns("new-hash");
-        _refreshTokenRepository.Setup(x => x.GetByTokenHashAsync("old-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existingToken);
+        _refreshTokenRepository.Setup(x => x.GetByTokenHashForUpdateAsync("old-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existingToken);
         _userRepository.Setup(x => x.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _refreshTokenRepository
             .Setup(x => x.AddAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()))
@@ -160,7 +163,11 @@ public class AuthServiceTests
         nextToken.TokenHash.Should().Be("new-hash");
         nextToken.DeviceName.Should().Be("Android");
         nextToken.ExpiresAt.Should().Be(now.AddDays(7));
-        _unitOfWork.Verify(x => x.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<AuthResponse>>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(
+            x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -171,12 +178,26 @@ public class AuthServiceTests
         var revokedToken = RefreshToken.Create(Guid.NewGuid(), compromisedFamilyId, "reused-hash", now.AddHours(-2), now.AddDays(6));
         revokedToken.Revoke(now.AddHours(-1), "successor-hash");
 
+        var transactionReturnedUnauthorized = false;
+        _unitOfWork
+            .Setup(x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>, CancellationToken>(
+                async (operation, ct) =>
+                {
+                    var txResult = await operation(ct);
+                    transactionReturnedUnauthorized = txResult.Unauthorized && txResult.Response is null;
+                    return txResult;
+                });
+
         _jwtTokenService.Setup(x => x.HashToken("reused-raw")).Returns("reused-hash");
-        _refreshTokenRepository.Setup(x => x.GetByTokenHashAsync("reused-hash", It.IsAny<CancellationToken>())).ReturnsAsync(revokedToken);
+        _refreshTokenRepository.Setup(x => x.GetByTokenHashForUpdateAsync("reused-hash", It.IsAny<CancellationToken>())).ReturnsAsync(revokedToken);
 
         var act = () => _sut.RefreshAsync(new RefreshTokenRequest("reused-raw"));
 
         await act.Should().ThrowAsync<UnauthorizedException>().WithMessage(GenericRefreshError);
+        transactionReturnedUnauthorized.Should().BeTrue();
         _refreshTokenRepository.Verify(x => x.RevokeFamilyAsync(compromisedFamilyId, now, It.IsAny<CancellationToken>()), Times.Once);
         _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -187,7 +208,7 @@ public class AuthServiceTests
         var createdAt = _clock.GetUtcNow().UtcDateTime;
         var existingToken = RefreshToken.Create(Guid.NewGuid(), Guid.NewGuid(), "expired-hash", createdAt, createdAt.AddDays(7));
         _jwtTokenService.Setup(x => x.HashToken("expired-raw")).Returns("expired-hash");
-        _refreshTokenRepository.Setup(x => x.GetByTokenHashAsync("expired-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existingToken);
+        _refreshTokenRepository.Setup(x => x.GetByTokenHashForUpdateAsync("expired-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existingToken);
 
         _clock.Advance(TimeSpan.FromDays(8));
 
@@ -205,13 +226,27 @@ public class AuthServiceTests
         var now = _clock.GetUtcNow().UtcDateTime;
         var existingToken = RefreshToken.Create(user.Id, familyId, "active-hash", now.AddHours(-1), now.AddDays(6));
 
+        var transactionReturnedUnauthorized = false;
+        _unitOfWork
+            .Setup(x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<(AuthResponse? Response, bool Unauthorized)>>, CancellationToken>(
+                async (operation, ct) =>
+                {
+                    var txResult = await operation(ct);
+                    transactionReturnedUnauthorized = txResult.Unauthorized && txResult.Response is null;
+                    return txResult;
+                });
+
         _jwtTokenService.Setup(x => x.HashToken("active-raw")).Returns("active-hash");
-        _refreshTokenRepository.Setup(x => x.GetByTokenHashAsync("active-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existingToken);
+        _refreshTokenRepository.Setup(x => x.GetByTokenHashForUpdateAsync("active-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existingToken);
         _userRepository.Setup(x => x.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
 
         var act = () => _sut.RefreshAsync(new RefreshTokenRequest("active-raw"));
 
         await act.Should().ThrowAsync<UnauthorizedException>().WithMessage(GenericRefreshError);
+        transactionReturnedUnauthorized.Should().BeTrue();
         _refreshTokenRepository.Verify(x => x.RevokeFamilyAsync(familyId, now, It.IsAny<CancellationToken>()), Times.Once);
         _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }

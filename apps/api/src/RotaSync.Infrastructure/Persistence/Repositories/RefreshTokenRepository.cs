@@ -20,6 +20,13 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
             .FirstOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
     }
 
+    public Task<RefreshToken?> GetByTokenHashForUpdateAsync(string tokenHash, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.RefreshTokens
+            .FromSqlInterpolated($"SELECT * FROM refresh_tokens WHERE \"TokenHash\" = {tokenHash} FOR UPDATE")
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task AddAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
     {
         await _dbContext.RefreshTokens.AddAsync(refreshToken, cancellationToken);
@@ -28,7 +35,7 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
     public async Task RevokeFamilyAsync(Guid familyId, DateTime revokedAtUtc, CancellationToken cancellationToken = default)
     {
         var activeFamilyTokens = await _dbContext.RefreshTokens
-            .Where(token => token.FamilyId == familyId && token.RevokedAt == null)
+            .FromSqlInterpolated($"SELECT * FROM refresh_tokens WHERE \"FamilyId\" = {familyId} AND \"RevokedAt\" IS NULL ORDER BY \"Id\" FOR UPDATE")
             .ToListAsync(cancellationToken);
 
         foreach (var token in activeFamilyTokens)
