@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../features/auth/auth-store';
@@ -38,8 +39,26 @@ export function GuestGuard() {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/customers" replace />;
+    return <Navigate to="/" replace />;
   }
 
   return <Outlet />;
+}
+
+interface AdminGuardProps {
+  children?: ReactNode;
+}
+
+export function AdminGuard({ children }: AdminGuardProps) {
+  const { isAdmin, isBootstrapping } = useAuth();
+
+  if (isBootstrapping) {
+    return <SessionLoading />;
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/orders" replace />;
+  }
+
+  return children ? <>{children}</> : <Outlet />;
 }

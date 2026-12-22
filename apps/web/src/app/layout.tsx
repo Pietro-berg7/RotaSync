@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
+  ClipboardList,
+  LayoutDashboard,
   LogOut,
   Menu,
   Moon,
@@ -32,14 +34,28 @@ function getInitialTheme(): ThemeMode {
 
 const navItems = [
   {
+    to: '/dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    adminOnly: true,
+  },
+  {
+    to: '/orders',
+    label: 'Pedidos',
+    icon: ClipboardList,
+    adminOnly: false,
+  },
+  {
     to: '/customers',
     label: 'Clientes',
     icon: Users,
+    adminOnly: false,
   },
   {
     to: '/products',
     label: 'Produtos',
     icon: Package,
+    adminOnly: false,
   },
 ] as const;
 
@@ -49,6 +65,8 @@ export function AppLayout() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const visibleNavItems = navItems.filter((item) => !item.adminOnly || isAdmin);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -88,7 +106,7 @@ export function AppLayout() {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg p-1.5 text-muted hover:bg-bg hover:text-text lg:hidden"
+          className="rounded-lg p-1.5 text-muted hover:bg-bg hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
           aria-label="Fechar menu"
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -96,14 +114,14 @@ export function AppLayout() {
       </div>
 
       <nav className="flex-1 space-y-1 p-3" aria-label="Navegação principal">
-        {navItems.map(({ to, label, icon: Icon }) => (
+        {visibleNavItems.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             onClick={() => setMobileMenuOpen(false)}
             className={({ isActive }) =>
               [
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                 isActive
                   ? 'bg-primary text-on-primary'
                   : 'text-muted hover:bg-bg hover:text-text',
@@ -120,7 +138,7 @@ export function AppLayout() {
         <button
           type="button"
           onClick={handleToggleTheme}
-          className="flex w-full items-center justify-between rounded-lg border border-border bg-bg px-3 py-2 text-xs font-medium text-text transition-colors hover:bg-surface"
+          className="flex w-full items-center justify-between rounded-lg border border-border bg-bg px-3 py-2 text-xs font-medium text-text transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           aria-label={
             theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'
           }
@@ -192,7 +210,7 @@ export function AppLayout() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-1.5 text-text hover:bg-bg"
+              className="rounded-lg p-1.5 text-text hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Abrir menu"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
