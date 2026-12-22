@@ -1,0 +1,367 @@
+@baseUrl = http://localhost:5000
+
+# Credenciais demo (seed local)
+@adminEmail = admin@rotasync.dev
+@adminPassword = Admin@123
+@sellerEmail = seller@rotasync.dev
+@sellerPassword = Seller@123
+
+# Preencha após executar os logins/listagens abaixo
+@accessToken = {{adminLogin.response.body.accessToken}}
+@refreshToken = {{adminLogin.response.body.refreshToken}}
+@sellerToken = {{sellerLogin.response.body.accessToken}}
+
+# IDs auxiliares para requests parametrizadas
+@sellerId = 00000000-0000-0000-0000-000000000000
+@customerId = 00000000-0000-0000-0000-000000000000
+@productId = 00000000-0000-0000-0000-000000000000
+@orderId = 00000000-0000-0000-0000-000000000000
+@orderVersion = 1
+@clientRequestId = 11111111-1111-4111-8111-111111111111
+
+### ---------------------------------------------------------------------------
+### 1. Health
+### ---------------------------------------------------------------------------
+
+# @name health
+GET {{baseUrl}}/health
+
+### ---------------------------------------------------------------------------
+### 2. Auth (login, refresh, logout, me)
+### ---------------------------------------------------------------------------
+
+# @name adminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}",
+  "deviceName": "rest-client-web"
+}
+
+###
+
+# @name sellerLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{sellerEmail}}",
+  "password": "{{sellerPassword}}",
+  "deviceName": "rest-client-mobile"
+}
+
+###
+
+# @name me
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name refreshToken
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}",
+  "deviceName": "rest-client-web"
+}
+
+###
+
+# @name logout
+POST {{baseUrl}}/api/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### ---------------------------------------------------------------------------
+### 3. Sellers CRUD + matriz de permissões (AdminOnly)
+### ---------------------------------------------------------------------------
+
+# @name listSellers
+GET {{baseUrl}}/api/sellers?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name getSellerById
+GET {{baseUrl}}/api/sellers/{{sellerId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name createSeller
+POST {{baseUrl}}/api/sellers
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Maria Vendedora",
+  "email": "maria.vendedora@rotasync.dev",
+  "password": "Password@123"
+}
+
+###
+
+# @name updateSellerWithPermissions
+PUT {{baseUrl}}/api/sellers/{{sellerId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Maria Vendedora",
+  "email": "maria.vendedora@rotasync.dev",
+  "isActive": true,
+  "permissions": {
+    "orders": {
+      "read": true,
+      "create": true,
+      "update": true,
+      "delete": false
+    },
+    "products": {
+      "read": true,
+      "create": false,
+      "update": false,
+      "delete": false
+    },
+    "customers": {
+      "read": true,
+      "create": true,
+      "update": false,
+      "delete": false
+    }
+  }
+}
+
+###
+
+# @name deleteSeller
+DELETE {{baseUrl}}/api/sellers/{{sellerId}}
+Authorization: Bearer {{accessToken}}
+
+### ---------------------------------------------------------------------------
+### 4. Customers CRUD
+### ---------------------------------------------------------------------------
+
+# @name listCustomers
+GET {{baseUrl}}/api/customers?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name getCustomerById
+GET {{baseUrl}}/api/customers/{{customerId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name createCustomer
+POST {{baseUrl}}/api/customers
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Mercado Central Ltda",
+  "document": "12345678000199",
+  "email": "compras@mercadocentral.example",
+  "phone": "11999990000",
+  "city": "São Paulo",
+  "state": "SP"
+}
+
+###
+
+# @name updateCustomer
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Mercado Central Ltda",
+  "document": "12345678000199",
+  "email": "compras@mercadocentral.example",
+  "phone": "11988880000",
+  "city": "São Paulo",
+  "state": "SP"
+}
+
+###
+
+# @name deleteCustomer
+DELETE {{baseUrl}}/api/customers/{{customerId}}
+Authorization: Bearer {{accessToken}}
+
+### ---------------------------------------------------------------------------
+### 5. Products CRUD + Stock Adjustments
+### ---------------------------------------------------------------------------
+
+# @name listProducts
+GET {{baseUrl}}/api/products?onlyActive=true&page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name getProductById
+GET {{baseUrl}}/api/products/{{productId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name createProduct
+POST {{baseUrl}}/api/products
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "sku": "SKU-DEMO-001",
+  "name": "Café Torrado 500g",
+  "price": 24.90,
+  "stockQty": 50,
+  "isActive": true
+}
+
+###
+
+# @name updateProduct
+PUT {{baseUrl}}/api/products/{{productId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "sku": "SKU-DEMO-001",
+  "name": "Café Torrado Especial 500g",
+  "price": 27.50,
+  "isActive": true
+}
+
+###
+
+# @name adjustProductStock
+POST {{baseUrl}}/api/products/{{productId}}/stock-adjustments
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "delta": 10,
+  "reason": "Reposição de estoque"
+}
+
+###
+
+# @name deleteProduct
+DELETE {{baseUrl}}/api/products/{{productId}}
+Authorization: Bearer {{accessToken}}
+
+### ---------------------------------------------------------------------------
+### 6. Sync Snapshot (Seller ou Admin)
+### ---------------------------------------------------------------------------
+
+# @name syncSnapshot
+GET {{baseUrl}}/api/sync/snapshot
+Authorization: Bearer {{sellerToken}}
+
+### ---------------------------------------------------------------------------
+### 7. Orders CRUD + transições de status
+### ---------------------------------------------------------------------------
+
+# @name createOrder
+POST {{baseUrl}}/api/orders
+Authorization: Bearer {{sellerToken}}
+Content-Type: application/json
+
+{
+  "clientRequestId": "{{clientRequestId}}",
+  "customerId": "{{customerId}}",
+  "createdAtDevice": "2026-12-22T18:00:00Z",
+  "notes": "Pedido criado offline via mobile",
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 2
+    }
+  ]
+}
+
+###
+
+# @name listOrders
+GET {{baseUrl}}/api/orders?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name getOrderById
+GET {{baseUrl}}/api/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name updateOrder
+PUT {{baseUrl}}/api/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "version": {{orderVersion}},
+  "notes": "Observação atualizada",
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 3
+    }
+  ]
+}
+
+###
+
+# @name deleteOrder
+DELETE {{baseUrl}}/api/orders/{{orderId}}?version={{orderVersion}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+# @name approveOrder
+POST {{baseUrl}}/api/orders/{{orderId}}/approve
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "version": {{orderVersion}}
+}
+
+###
+
+# @name invoiceOrder
+POST {{baseUrl}}/api/orders/{{orderId}}/invoice
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "version": {{orderVersion}}
+}
+
+###
+
+# @name cancelOrder
+POST {{baseUrl}}/api/orders/{{orderId}}/cancel
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "version": {{orderVersion}}
+}
+
+### ---------------------------------------------------------------------------
+### 8. Dashboard Summary (AdminOnly)
+### ---------------------------------------------------------------------------
+
+# @name dashboardSummary
+GET {{baseUrl}}/api/dashboard/summary?from=2026-11-22&to=2026-12-22
+Authorization: Bearer {{accessToken}}
