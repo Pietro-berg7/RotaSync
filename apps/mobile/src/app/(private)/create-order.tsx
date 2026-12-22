@@ -9,7 +9,7 @@ export default function CreateOrderRoute() {
   return (
     <OrderFormScreen
       editOrderId={typeof editId === 'string' && editId.length > 0 ? editId : undefined}
-      onSaved={() => router.back()}
+      onSaved={() => router.replace('/(private)/(tabs)/orders')}
       onCancel={() => router.back()}
     />
   );
