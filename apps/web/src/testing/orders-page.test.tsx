@@ -7,6 +7,12 @@ import * as ordersApi from '../features/orders/orders-api';
 import { OrdersPage } from '../features/orders/orders-page';
 import type { OrderDto } from '../features/orders/types';
 import * as sellersApi from '../features/sellers/sellers-api';
+import {
+  DEFAULT_SELLER_PERMISSIONS,
+  hasPermission,
+  type PermissionAction,
+  type PermissionResource,
+} from '../features/auth/permissions';
 import type { SellerDto } from '../features/sellers/types';
 
 const mockUseAuth = vi.fn();
@@ -42,6 +48,11 @@ function makeSeller(overrides: Partial<SellerDto> = {}): SellerDto {
     name: 'Ana Silva',
     email: 'ana@rotasync.dev',
     isActive: true,
+    permissions: {
+      orders: { ...DEFAULT_SELLER_PERMISSIONS.orders },
+      products: { ...DEFAULT_SELLER_PERMISSIONS.products },
+      customers: { ...DEFAULT_SELLER_PERMISSIONS.customers },
+    },
     createdAt: '2026-12-20T10:00:00Z',
     updatedAt: null,
     ...overrides,
@@ -66,8 +77,16 @@ describe('OrdersPage filters, pagination, and role gating', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides seller filter for Seller and does not fetch seller options', async () => {
-    mockUseAuth.mockReturnValue({ isAdmin: false });
+  it('hides seller filter for Seller, shows Novo pedido when permitted, and does not fetch seller options', async () => {
+    mockUseAuth.mockReturnValue({
+      isAdmin: false,
+      can: (resource: PermissionResource, action: PermissionAction) =>
+        hasPermission(
+          { role: 'Seller', permissions: DEFAULT_SELLER_PERMISSIONS },
+          resource,
+          action,
+        ),
+    });
     const listSpy = vi.spyOn(ordersApi, 'listOrders').mockResolvedValue({
       items: [makeOrder()],
       page: 1,
@@ -80,6 +99,10 @@ describe('OrdersPage filters, pagination, and role gating', () => {
     renderOrdersPage();
 
     expect(await screen.findByText('#101')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /novo pedido/i })).toHaveAttribute(
+      'href',
+      '/orders/new',
+    );
     expect(screen.queryByLabelText(/vendedor/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /ver detalhes do pedido #101/i })).toHaveAttribute(
       'href',
@@ -97,8 +120,38 @@ describe('OrdersPage filters, pagination, and role gating', () => {
     expect(listSellersSpy).not.toHaveBeenCalled();
   });
 
+  it('hides Novo pedido when Seller lacks orders.create permission', async () => {
+    mockUseAuth.mockReturnValue({
+      isAdmin: false,
+      can: (resource: PermissionResource, action: PermissionAction) =>
+        hasPermission(
+          {
+            role: 'Seller',
+            permissions: {
+              ...DEFAULT_SELLER_PERMISSIONS,
+              orders: { read: true, create: false, update: false, delete: false },
+            },
+          },
+          resource,
+          action,
+        ),
+    });
+    vi.spyOn(ordersApi, 'listOrders').mockResolvedValue({
+      items: [makeOrder()],
+      page: 1,
+      pageSize: 10,
+      totalCount: 1,
+      totalPages: 1,
+    });
+
+    renderOrdersPage();
+
+    expect(await screen.findByText('#101')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /novo pedido/i })).not.toBeInTheDocument();
+  });
+
   it('shows seller filter for Admin populated from listSellers pageSize 100', async () => {
-    mockUseAuth.mockReturnValue({ isAdmin: true });
+    mockUseAuth.mockReturnValue({ isAdmin: true, can: () => true });
     vi.spyOn(ordersApi, 'listOrders').mockResolvedValue({
       items: [makeOrder()],
       page: 1,
@@ -131,7 +184,7 @@ describe('OrdersPage filters, pagination, and role gating', () => {
 
   it('passes filters and pagination params and resets page to 1 when filters change', async () => {
     const user = userEvent.setup();
-    mockUseAuth.mockReturnValue({ isAdmin: true });
+    mockUseAuth.mockReturnValue({ isAdmin: true, can: () => true });
 
     const listSpy = vi.spyOn(ordersApi, 'listOrders').mockImplementation(async (params) => ({
       items: [makeOrder()],

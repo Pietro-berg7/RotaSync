@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Eye, FilterX } from 'lucide-react';
+import { Eye, FilterX, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   Badge,
@@ -41,7 +41,8 @@ const selectClasses = [
 ].join(' ');
 
 export function OrdersPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, can } = useAuth();
+  const canCreateOrder = can('orders', 'create');
 
   const [status, setStatus] = useState<OrderStatus | ''>('');
   const [from, setFrom] = useState('');
@@ -129,13 +130,28 @@ export function OrdersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-text">Pedidos</h1>
-        <p className="mt-1 text-sm text-muted">
-          {isAdmin
-            ? 'Acompanhe os pedidos recebidos e gerencie aprovações, faturamentos e cancelamentos.'
-            : 'Acompanhe os pedidos registrados por você e consulte o andamento de cada um.'}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-text">Pedidos</h1>
+          <p className="mt-1 text-sm text-muted">
+            {isAdmin
+              ? 'Acompanhe os pedidos recebidos e gerencie aprovações, faturamentos e cancelamentos.'
+              : 'Acompanhe os pedidos registrados por você e consulte o andamento de cada um.'}
+          </p>
+        </div>
+        {canCreateOrder && (
+          <Link
+            to="/orders/new"
+            className={[
+              'inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary',
+              'transition-colors hover:bg-primary-hover',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
+            ].join(' ')}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Novo pedido
+          </Link>
+        )}
       </div>
 
       <Card padding="sm">

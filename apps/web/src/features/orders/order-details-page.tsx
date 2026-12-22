@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Pencil, RefreshCw, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -17,7 +17,7 @@ import {
 import { parseApiError } from '../../shared/api/api-error';
 import { formatCurrencyBRL, formatDateTimeBR } from '../../shared/utils/format';
 import { useAuth } from '../auth/auth-store';
-import { approveOrder, cancelOrder, getOrderById, invoiceOrder } from './orders-api';
+import { approveOrder, cancelOrder, deleteOrder, getOrderById, invoiceOrder } from './orders-api';
 import {
   getAllowedAdminActions,
   getOrderStatusBadgeVariant,
@@ -85,12 +85,15 @@ function executeOrderAction(action: OrderAction, id: string, version: number): P
 
 export function OrderDetailsPage() {
   const { id } = useParams<{ id: string }>();
-  const { isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const { isAdmin, can } = useAuth();
   const queryClient = useQueryClient();
 
   const [pendingAction, setPendingAction] = useState<OrderAction | null>(null);
   const [actionError, setActionError] = useState<ActionErrorState | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<ActionErrorState | null>(null);
 
   const orderQuery = useQuery({
     queryKey: ['orders', id],
@@ -120,6 +123,20 @@ export function OrderDetailsPage() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: ({ orderId, version }: { orderId: string; version: number }) =>
+      deleteOrder(orderId, version),
+    onSuccess: async () => {
+      setIsDeleteModalOpen(false);
+      setDeleteError(null);
+      await queryClient.invalidateQueries({ queryKey: ['orders'] });
+      navigate('/orders');
+    },
+    onError: (error) => {
+      setDeleteError(buildConflictError(error));
+    },
+  });
+
   function handleOpenAction(action: OrderAction) {
     setActionError(null);
     setSuccessMessage(null);
@@ -140,6 +157,25 @@ export function OrderDetailsPage() {
       orderId: currentOrder.id,
       version: currentOrder.version,
     });
+  }
+
+  function handleOpenDeleteModal() {
+    setDeleteError(null);
+    setActionError(null);
+    setSuccessMessage(null);
+    setIsDeleteModalOpen(true);
+  }
+
+  function handleCloseDeleteModal() {
+    if (deleteMutation.isPending) return;
+    setIsDeleteModalOpen(false);
+    setDeleteError(null);
+  }
+
+  function handleConfirmDelete() {
+    const currentOrder = orderQuery.data;
+    if (!currentOrder) return;
+    deleteMutation.mutate({ orderId: currentOrder.id, version: currentOrder.version });
   }
 
   function handleReloadOrder() {
@@ -213,8 +249,11 @@ export function OrderDetailsPage() {
   }
 
   const order = orderQuery.data;
+  const canEditOrder = can('orders', 'update') && order.status === 'Pending';
+  const canDeleteOrder = can('orders', 'delete') && order.status === 'Pending';
   const allowedActions = isAdmin ? getAllowedAdminActions(order.status) : [];
   const activeActionMeta = pendingAction ? ORDER_ACTION_META[pendingAction] : null;
+  const hasHeaderActions = canEditOrder || canDeleteOrder || allowedActions.length > 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -241,8 +280,31 @@ export function OrderDetailsPage() {
             </p>
           </div>
 
-          {allowedActions.length > 0 && (
+          {hasHeaderActions && (
             <div className="flex flex-wrap items-center gap-2">
+              {canEditOrder && (
+                <Link
+                  to={`/orders/${order.id}/edit`}
+                  className={[
+                    'inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text',
+                    'transition-colors hover:bg-surface-hover',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
+                  ].join(' ')}
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  Editar
+                </Link>
+              )}
+              {canDeleteOrder && (
+                <Button
+                  variant="danger"
+                  onClick={handleOpenDeleteModal}
+                  disabled={transitionMutation.isPending || deleteMutation.isPending}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Excluir
+                </Button>
+              )}
               {allowedActions.map((action) => {
                 const meta = ORDER_ACTION_META[action];
                 return (
@@ -250,7 +312,7 @@ export function OrderDetailsPage() {
                     key={action}
                     variant={meta.buttonVariant}
                     onClick={() => handleOpenAction(action)}
-                    disabled={transitionMutation.isPending}
+                    disabled={transitionMutation.isPending || deleteMutation.isPending}
                   >
                     {meta.label}
                   </Button>
@@ -408,6 +470,60 @@ export function OrderDetailsPage() {
                 isLoading={transitionMutation.isPending}
               >
                 {activeActionMeta.confirmLabel}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {canDeleteOrder && isDeleteModalOpen && (
+        <Modal
+          isOpen
+          onClose={handleCloseDeleteModal}
+          title="Excluir pedido"
+          description={`Pedido #${order.number}`}
+          size="sm"
+        >
+          <div className="flex flex-col gap-4">
+            {deleteError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+              >
+                <span>{deleteError.message}</span>
+                {deleteError.isVersionConflict && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setIsDeleteModalOpen(false);
+                      handleReloadOrder();
+                    }}
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    Recarregar pedido
+                  </Button>
+                )}
+              </div>
+            )}
+            <p className="text-sm text-text">
+              Tem certeza que deseja excluir o pedido{' '}
+              <strong className="font-semibold">#{order.number}</strong>? Esta ação não poderá ser
+              desfeita.
+            </p>
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+              <Button
+                variant="secondary"
+                onClick={handleCloseDeleteModal}
+                disabled={deleteMutation.isPending}
+              >
+                Voltar
+              </Button>
+              <Button
+                variant="danger"
+                onClick={handleConfirmDelete}
+                isLoading={deleteMutation.isPending}
+              >
+                Confirmar exclusão
               </Button>
             </div>
           </div>

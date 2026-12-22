@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button, Input, Modal } from '../../components/ui';
 import { parseApiError } from '../../shared/api/api-error';
+import { useAuth } from '../auth/auth-store';
 import { createProduct, updateProduct } from './products-api';
 import {
   createProductSchema,
@@ -37,6 +38,7 @@ interface CreateProductFormProps {
 }
 
 function CreateProductForm({ isOpen, onClose, onSaved }: CreateProductFormProps) {
+  const { isAdmin } = useAuth();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -75,7 +77,7 @@ function CreateProductForm({ isOpen, onClose, onSaved }: CreateProductFormProps)
         sku: values.sku.trim(),
         name: values.name.trim(),
         price: values.price,
-        stockQty: values.stockQty,
+        stockQty: isAdmin ? values.stockQty : 0,
         isActive: values.isActive,
       });
       onSaved(saved);
@@ -128,14 +130,16 @@ function CreateProductForm({ isOpen, onClose, onSaved }: CreateProductFormProps)
           />
         </div>
 
-        <Input
-          label="Estoque inicial *"
-          type="number"
-          step="1"
-          min="0"
-          error={errors.stockQty?.message}
-          {...register('stockQty', { valueAsNumber: true })}
-        />
+        {isAdmin && (
+          <Input
+            label="Estoque inicial *"
+            type="number"
+            step="1"
+            min="0"
+            error={errors.stockQty?.message}
+            {...register('stockQty', { valueAsNumber: true })}
+          />
+        )}
 
         <div className="flex items-end pb-2">
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-text">

@@ -24,7 +24,11 @@ import type { CustomerDto } from './types';
 const PAGE_SIZE = 10;
 
 export function CustomersPage() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const canCreate = can('customers', 'create');
+  const canUpdate = can('customers', 'update');
+  const canDelete = can('customers', 'delete');
+  const hasRowActions = canUpdate || canDelete;
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
@@ -122,7 +126,7 @@ export function CustomersPage() {
   const items = result?.items ?? [];
   const totalCount = result?.totalCount ?? 0;
   const totalPages = Math.max(1, result?.totalPages ?? 1);
-  const colSpan = isAdmin ? 6 : 5;
+  const colSpan = hasRowActions ? 6 : 5;
 
   return (
     <div className="flex flex-col gap-6">
@@ -133,7 +137,7 @@ export function CustomersPage() {
             Consulte e gerencie a carteira de clientes cadastrados.
           </p>
         </div>
-        {isAdmin && (
+        {canCreate && (
           <Button onClick={handleOpenCreate}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Novo cliente
@@ -178,7 +182,7 @@ export function CustomersPage() {
             <TableHeaderCell>E-mail</TableHeaderCell>
             <TableHeaderCell>Telefone</TableHeaderCell>
             <TableHeaderCell>Cidade / UF</TableHeaderCell>
-            {isAdmin && <TableHeaderCell className="text-right">Ações</TableHeaderCell>}
+            {hasRowActions && <TableHeaderCell className="text-right">Ações</TableHeaderCell>}
           </TableRow>
         </TableHead>
         <TableBody>
@@ -214,28 +218,32 @@ export function CustomersPage() {
                     {customer.phone || '—'}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-muted">{location}</TableCell>
-                  {isAdmin && (
+                  {hasRowActions && (
                     <TableCell className="text-right">
                       <div className="inline-flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleOpenEdit(customer)}
-                          aria-label={`Editar ${customer.name}`}
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                          Editar
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleOpenDelete(customer)}
-                          aria-label={`Excluir ${customer.name}`}
-                          className="text-danger hover:bg-danger/10"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          Excluir
-                        </Button>
+                        {canUpdate && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenEdit(customer)}
+                            aria-label={`Editar ${customer.name}`}
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                            Editar
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenDelete(customer)}
+                            aria-label={`Excluir ${customer.name}`}
+                            className="text-danger hover:bg-danger/10"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            Excluir
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   )}
@@ -275,50 +283,50 @@ export function CustomersPage() {
         </div>
       </div>
 
-      {isAdmin && (
-        <>
-          <CustomerModal
-            isOpen={isFormOpen}
-            onClose={handleCloseForm}
-            onSaved={handleSaved}
-            customer={editingCustomer}
-          />
+      {(canCreate || canUpdate) && (
+        <CustomerModal
+          isOpen={isFormOpen}
+          onClose={handleCloseForm}
+          onSaved={handleSaved}
+          customer={editingCustomer}
+        />
+      )}
 
-          <Modal
-            isOpen={Boolean(deletingCustomer)}
-            onClose={handleCloseDelete}
-            title="Excluir cliente"
-            description="Esta ação não poderá ser desfeita."
-            size="sm"
-          >
-            <div className="flex flex-col gap-4">
-              {deleteError && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
-                >
-                  {deleteError}
-                </div>
-              )}
-              <p className="text-sm text-text">
-                Tem certeza que deseja excluir o cliente{' '}
-                <strong className="font-semibold">{deletingCustomer?.name}</strong>?
-              </p>
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                <Button variant="secondary" onClick={handleCloseDelete} disabled={isDeleting}>
-                  Cancelar
-                </Button>
-                <Button
-                  variant="danger"
-                  onClick={() => void handleConfirmDelete()}
-                  isLoading={isDeleting}
-                >
-                  Confirmar exclusão
-                </Button>
+      {canDelete && (
+        <Modal
+          isOpen={Boolean(deletingCustomer)}
+          onClose={handleCloseDelete}
+          title="Excluir cliente"
+          description="Esta ação não poderá ser desfeita."
+          size="sm"
+        >
+          <div className="flex flex-col gap-4">
+            {deleteError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+              >
+                {deleteError}
               </div>
+            )}
+            <p className="text-sm text-text">
+              Tem certeza que deseja excluir o cliente{' '}
+              <strong className="font-semibold">{deletingCustomer?.name}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+              <Button variant="secondary" onClick={handleCloseDelete} disabled={isDeleting}>
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => void handleConfirmDelete()}
+                isLoading={isDeleting}
+              >
+                Confirmar exclusão
+              </Button>
             </div>
-          </Modal>
-        </>
+          </div>
+        </Modal>
       )}
     </div>
   );

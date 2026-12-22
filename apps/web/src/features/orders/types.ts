@@ -38,3 +38,23 @@ export interface ListOrdersParams {
   page?: number;
   pageSize?: number;
 }
+
+export interface CreateOrderItemPayload {
+  productId: string;
+  quantity: number;
+}
+
+export interface CreateOrderPayload {
+  clientRequestId: string;
+  customerId: string;
+  createdAtDevice: string;
+  notes?: string | null;
+  items: CreateOrderItemPayload[];
+}
+
+export interface UpdateOrderPayload {
+  customerId: string;
+  version: number;
+  notes?: string | null;
+  items: CreateOrderItemPayload[];
+}
