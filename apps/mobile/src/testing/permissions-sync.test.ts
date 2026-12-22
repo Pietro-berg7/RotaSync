@@ -1,4 +1,10 @@
-import { AxiosError, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import {
+  AxiosError,
+  AxiosHeaders,
+  type AxiosAdapter,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 
 import { configureHttpAuth, createHttpClient } from '@/core/api/http-client';
 import { runMigrations } from '@/core/database/migrations';
@@ -9,6 +15,7 @@ import {
   hasPermission,
   type UserPermissions,
 } from '@/features/auth/permissions';
+import { resetSessionEpochForTests } from '@/features/auth/session-epoch';
 import { SessionService } from '@/features/auth/session-service';
 import type { UserIdentity } from '@/features/auth/types';
 
@@ -35,6 +42,9 @@ function createInMemorySecureStorage(): ISecureTokenStorage {
     async saveSession(nextAccess, nextRefresh, nextUser) {
       accessToken = nextAccess;
       refreshToken = nextRefresh;
+      user = nextUser;
+    },
+    async saveUser(nextUser) {
       user = nextUser;
     },
     async updateTokens(nextAccess, nextRefresh) {
@@ -113,6 +123,7 @@ describe('Mobile permissions sync and selective SQLite invalidation', () => {
   let storage: ISecureTokenStorage;
 
   beforeEach(async () => {
+    resetSessionEpochForTests();
     db = await createInMemorySqliteDatabase();
     await runMigrations(db);
     storage = createInMemorySecureStorage();
@@ -220,9 +231,18 @@ describe('Mobile permissions sync and selective SQLite invalidation', () => {
     };
 
     const service = new SessionService({ storage, db, api: mockApi });
-    const loggedIn = await service.login('seller-b@rotasync.test', 'Seller@123');
+    const conflict = await service.login('seller-b@rotasync.test', 'Seller@123');
+    expect(conflict).toEqual({
+      status: 'account_conflict',
+      previousOwnerEmail: sellerA.email,
+      pendingCount: 1,
+    });
 
-    expect(loggedIn).toEqual(sellerB);
+    const loggedIn = await service.login('seller-b@rotasync.test', 'Seller@123', {
+      forceDiscardOtherAccount: true,
+    });
+
+    expect(loggedIn).toEqual({ status: 'authenticated', user: sellerB });
     expect(await storage.getUser()).toEqual(sellerB);
     expect(await countRows(db, 'customers')).toBe(0);
     expect(await countRows(db, 'products')).toBe(0);
@@ -272,5 +292,148 @@ describe('Mobile permissions sync and selective SQLite invalidation', () => {
 
     await expect(client.get('/customers')).rejects.toBeDefined();
     expect(onForbidden).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncPermissionsFromServer preserves rotated tokens when /auth/me triggers token refresh', async () => {
+    const initialUser = makeSeller('seller-1', DEFAULT_SELLER_PERMISSIONS);
+    const updatedUser = makeSeller('seller-1', {
+      ...DEFAULT_SELLER_PERMISSIONS,
+      customers: { read: false, create: false, update: false, delete: false },
+    });
+
+    await storage.saveSession('oldAccessToken', 'oldRefreshToken', initialUser);
+
+    let activeRefreshToken = 'oldRefreshToken';
+    let refreshCalls = 0;
+
+    const adapter: AxiosAdapter = async (config) => {
+      const url = config.url ?? '';
+      const authHeader =
+        config.headers instanceof AxiosHeaders
+          ? String(config.headers.get('Authorization') ?? '')
+          : String((config.headers as Record<string, unknown> | undefined)?.Authorization ?? '');
+
+      if (url.endsWith('/auth/refresh')) {
+        refreshCalls += 1;
+        const body =
+          typeof config.data === 'string'
+            ? (JSON.parse(config.data) as { refreshToken?: string })
+            : (config.data as { refreshToken?: string } | undefined);
+
+        if (body?.refreshToken !== activeRefreshToken) {
+          throw new AxiosError(
+            'Unauthorized',
+            AxiosError.ERR_BAD_REQUEST,
+            config,
+            undefined,
+            makeResponse(config, 401, { title: 'Invalid refresh token' })
+          );
+        }
+
+        const nextAccess = `newAccessToken-${refreshCalls}`;
+        const nextRefresh = `newRefreshToken-${refreshCalls}`;
+        activeRefreshToken = nextRefresh;
+        return makeResponse(config, 200, {
+          accessToken: nextAccess,
+          refreshToken: nextRefresh,
+          expiresIn: 900,
+          user: updatedUser,
+        });
+      }
+
+      if (url.endsWith('/auth/me')) {
+        if (authHeader !== 'Bearer newAccessToken-1') {
+          throw new AxiosError(
+            'Unauthorized',
+            AxiosError.ERR_BAD_REQUEST,
+            config,
+            undefined,
+            makeResponse(config, 401, { title: 'Token expired' })
+          );
+        }
+        return makeResponse(config, 200, updatedUser);
+      }
+
+      if (url.endsWith('/protected')) {
+        if (authHeader !== `Bearer newAccessToken-${refreshCalls}`) {
+          throw new AxiosError(
+            'Unauthorized',
+            AxiosError.ERR_BAD_REQUEST,
+            config,
+            undefined,
+            makeResponse(config, 401, { title: 'Token expired' })
+          );
+        }
+        return makeResponse(config, 200, { ok: true });
+      }
+
+      throw new AxiosError('Not Found', AxiosError.ERR_BAD_REQUEST, config);
+    };
+
+    configureHttpAuth({ storage });
+    const client = createHttpClient({ baseURL: 'http://test.local/api', adapter });
+
+    const mockApi: typeof authApi = {
+      loginRequest: jest.fn(),
+      refreshRequest: jest.fn(),
+      logoutRequest: jest.fn(),
+      getMeRequest: async () => {
+        const res = await client.get<UserIdentity>('/auth/me');
+        return res.data;
+      },
+    };
+
+    const service = new SessionService({ storage, db, api: mockApi });
+    const result = await service.syncPermissionsFromServer();
+
+    expect(result).toEqual(updatedUser);
+    expect(refreshCalls).toBe(1);
+    await expect(storage.getAccessToken()).resolves.toBe('newAccessToken-1');
+    await expect(storage.getRefreshToken()).resolves.toBe('newRefreshToken-1');
+    await expect(storage.getUser()).resolves.toEqual(updatedUser);
+
+    // Subsequent refresh using stored rotated token succeeds
+    const followUp = await client.get('/protected');
+    expect(followUp.status).toBe(200);
+    await storage.updateTokens('expired-again', 'newRefreshToken-1');
+    const refreshedAgain = await client.get('/protected');
+    expect(refreshedAgain.status).toBe(200);
+    expect(refreshCalls).toBe(2);
+    await expect(storage.getAccessToken()).resolves.toBe('newAccessToken-2');
+    await expect(storage.getRefreshToken()).resolves.toBe('newRefreshToken-2');
+  });
+
+  it('stale /auth/me resolving after logout does NOT restore session into storage', async () => {
+    const initialUser = makeSeller('seller-1', DEFAULT_SELLER_PERMISSIONS);
+    const updatedUser = makeSeller('seller-1', {
+      ...DEFAULT_SELLER_PERMISSIONS,
+      customers: { read: false, create: false, update: false, delete: false },
+    });
+
+    await storage.saveSession('access-1', 'refresh-1', initialUser);
+
+    let resolveMe!: (user: UserIdentity) => void;
+    const mePromise = new Promise<UserIdentity>((resolve) => {
+      resolveMe = resolve;
+    });
+
+    const mockApi: typeof authApi = {
+      loginRequest: jest.fn(),
+      refreshRequest: jest.fn(),
+      logoutRequest: jest.fn().mockResolvedValue(undefined),
+      getMeRequest: jest.fn().mockReturnValue(mePromise),
+    };
+
+    const service = new SessionService({ storage, db, api: mockApi });
+    const syncPromise = service.syncPermissionsFromServer();
+
+    await service.logout({ forceDiscardPending: true });
+    resolveMe(updatedUser);
+
+    const result = await syncPromise;
+    expect(result).toBeNull();
+    await expect(storage.getAccessToken()).resolves.toBeNull();
+    await expect(storage.getRefreshToken()).resolves.toBeNull();
+    await expect(storage.getUser()).resolves.toBeNull();
   });
 });

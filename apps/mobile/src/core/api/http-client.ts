@@ -9,6 +9,7 @@ import axios, {
 
 import { env } from '@/core/config/env';
 import type { ISecureTokenStorage } from '@/core/storage/secure-storage';
+import { getSessionEpoch } from '@/features/auth/session-epoch';
 import type { AuthResponse } from '@/features/auth/types';
 
 import { isNetworkError } from './api-error';
@@ -60,7 +61,10 @@ function buildRefreshUrl(baseURL?: string): string {
   return `${normalizedBase}/auth/refresh`;
 }
 
-async function expireSession(config: HttpAuthConfig): Promise<void> {
+async function expireSession(config: HttpAuthConfig, epoch: number): Promise<void> {
+  if (getSessionEpoch() !== epoch) {
+    return;
+  }
   await config.storage.clear();
   config.onSessionExpired?.();
 }
@@ -70,10 +74,11 @@ async function performTokenRefresh(
   baseURL?: string,
   adapter?: AxiosAdapter
 ): Promise<string> {
+  const epoch = getSessionEpoch();
   const refreshToken = await config.storage.getRefreshToken();
 
   if (!refreshToken) {
-    await expireSession(config);
+    await expireSession(config, epoch);
     throw new Error('Refresh token ausente.');
   }
 
@@ -91,9 +96,13 @@ async function performTokenRefresh(
       requestConfig
     );
 
+    if (getSessionEpoch() !== epoch) {
+      throw new Error('Sessão alterada durante a renovação.');
+    }
+
     const { accessToken, refreshToken: nextRefreshToken } = response.data ?? {};
     if (!accessToken || !nextRefreshToken) {
-      await expireSession(config);
+      await expireSession(config, epoch);
       throw new Error('Resposta de renovação inválida.');
     }
 
@@ -110,7 +119,7 @@ async function performTokenRefresh(
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
       if (status === 401 || status === 403) {
-        await expireSession(config);
+        await expireSession(config, epoch);
       }
     }
 

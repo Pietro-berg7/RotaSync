@@ -13,6 +13,7 @@ export interface ISecureTokenStorage {
   getRefreshToken(): Promise<string | null>;
   getUser(): Promise<UserIdentity | null>;
   saveSession(accessToken: string, refreshToken: string, user: UserIdentity): Promise<void>;
+  saveUser(user: UserIdentity): Promise<void>;
   updateTokens(accessToken: string, refreshToken: string): Promise<void>;
   clear(): Promise<void>;
 }
@@ -66,6 +67,10 @@ export function createExpoSecureStorage(): ISecureTokenStorage {
         SecureStore.setItemAsync(SECURE_STORAGE_KEYS.accessToken, accessToken),
         SecureStore.setItemAsync(SECURE_STORAGE_KEYS.refreshToken, refreshToken),
       ]);
+    },
+
+    async saveUser(user: UserIdentity): Promise<void> {
+      await SecureStore.setItemAsync(SECURE_STORAGE_KEYS.user, JSON.stringify(user));
     },
 
     async clear(): Promise<void> {

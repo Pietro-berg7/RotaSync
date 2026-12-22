@@ -10,6 +10,7 @@ import { configureHttpAuth, createHttpClient } from '@/core/api/http-client';
 import { runMigrations } from '@/core/database/migrations';
 import type { ISecureTokenStorage } from '@/core/storage/secure-storage';
 import * as authApi from '@/features/auth/auth-api';
+import { resetSessionEpochForTests } from '@/features/auth/session-epoch';
 import { SessionService } from '@/features/auth/session-service';
 import type { AuthResponse, UserIdentity } from '@/features/auth/types';
 
@@ -36,6 +37,9 @@ function createInMemorySecureStorage(): ISecureTokenStorage {
     async saveSession(nextAccess, nextRefresh, nextUser) {
       accessToken = nextAccess;
       refreshToken = nextRefresh;
+      user = nextUser;
+    },
+    async saveUser(nextUser) {
       user = nextUser;
     },
     async updateTokens(nextAccess, nextRefresh) {
@@ -132,6 +136,7 @@ describe('SessionService and single-flight HTTP auth', () => {
   let storage: ISecureTokenStorage;
 
   beforeEach(async () => {
+    resetSessionEpochForTests();
     db = await createInMemorySqliteDatabase();
     await runMigrations(db);
     storage = createInMemorySecureStorage();
@@ -151,13 +156,13 @@ describe('SessionService and single-flight HTTP auth', () => {
     };
 
     const service = new SessionService({ storage, db, api: mockApi });
-    const user = await service.login('  Vendedor@RotaSync.Test ', 'secret123');
+    const result = await service.login('  Vendedor@RotaSync.Test ', 'secret123');
 
     expect(mockApi.loginRequest).toHaveBeenCalledWith({
       email: 'vendedor@rotasync.test',
       password: 'secret123',
     });
-    expect(user).toEqual(sampleUser);
+    expect(result).toEqual({ status: 'authenticated', user: sampleUser });
     await expect(storage.getAccessToken()).resolves.toBe('access-1');
     await expect(storage.getRefreshToken()).resolves.toBe('refresh-1');
     await expect(storage.getUser()).resolves.toEqual(sampleUser);
@@ -341,5 +346,61 @@ describe('SessionService and single-flight HTTP auth', () => {
       `SELECT COUNT(*) AS count FROM orders`
     );
     expect(ordersCount?.count).toBe(0);
+  });
+
+  it('stale /auth/refresh resolving after logout does NOT restore tokens or invoke onTokensRefreshed', async () => {
+    await storage.saveSession('expired-token', 'refresh-1', sampleUser);
+
+    const onTokensRefreshed = jest.fn();
+    const onSessionExpired = jest.fn();
+
+    let resolveRefresh!: () => void;
+    const refreshGate = new Promise<void>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    let markRefreshStarted!: () => void;
+    const refreshStarted = new Promise<void>((resolve) => {
+      markRefreshStarted = resolve;
+    });
+
+    const adapter: AxiosAdapter = async (config) => {
+      const url = config.url ?? '';
+      if (url.endsWith('/auth/refresh')) {
+        markRefreshStarted();
+        await refreshGate;
+        return makeResponse(config, 200, {
+          accessToken: 'stale-new-access',
+          refreshToken: 'stale-new-refresh',
+          expiresIn: 900,
+          user: sampleUser,
+        });
+      }
+
+      throw makeHttpError(config, 401);
+    };
+
+    configureHttpAuth({ storage, onTokensRefreshed, onSessionExpired });
+    const client = createHttpClient({ baseURL: 'http://test.local/api', adapter });
+
+    const requestPromise = client.get('/products');
+    await refreshStarted;
+
+    const mockApi: typeof authApi = {
+      loginRequest: jest.fn(),
+      refreshRequest: jest.fn(),
+      logoutRequest: jest.fn().mockResolvedValue(undefined),
+      getMeRequest: jest.fn(),
+    };
+    const service = new SessionService({ storage, db, api: mockApi });
+    await service.logout({ forceDiscardPending: true });
+
+    resolveRefresh();
+    await expect(requestPromise).rejects.toBeDefined();
+
+    expect(onTokensRefreshed).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    await expect(storage.getAccessToken()).resolves.toBeNull();
+    await expect(storage.getRefreshToken()).resolves.toBeNull();
+    await expect(storage.getUser()).resolves.toBeNull();
   });
 });
