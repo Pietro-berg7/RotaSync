@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { queryClient } from '../../app/query-client';
 import {
   configureAuthCallbacks,
   getStoredRefreshToken,
@@ -21,7 +22,15 @@ import {
   meRequest,
   refreshRequest,
 } from './auth-api';
+import {
+  hasPermission,
+  PERMISSION_RESOURCES,
+  type PermissionAction,
+  type PermissionResource,
+} from './permissions';
 import type { AuthContextValue, LoginRequest } from './types';
+
+const PERMISSION_REFRESH_THROTTLE_MS = 2_000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -33,20 +42,101 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<UserIdentity | null>(null);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
   const bootstrapStartedRef = useRef(false);
+  const userRef = useRef<UserIdentity | null>(null);
+  const lastRefreshAtRef = useRef(0);
+  const activeRefreshPromiseRef = useRef<Promise<UserIdentity | null> | null>(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const clearSession = useCallback(() => {
     setAccessToken(null);
     setStoredRefreshToken(null);
+    userRef.current = null;
     setUser(null);
+  }, []);
+
+  const refreshPermissions = useCallback(async (): Promise<UserIdentity | null> => {
+    if (!userRef.current) {
+      return null;
+    }
+
+    if (activeRefreshPromiseRef.current) {
+      return activeRefreshPromiseRef.current;
+    }
+
+    const now = Date.now();
+    if (now - lastRefreshAtRef.current < PERMISSION_REFRESH_THROTTLE_MS) {
+      return userRef.current;
+    }
+
+    lastRefreshAtRef.current = now;
+
+    const promise = (async () => {
+      try {
+        const previousUser = userRef.current;
+        const nextUser = await meRequest();
+
+        if (previousUser) {
+          for (const resource of PERMISSION_RESOURCES) {
+            const hadRead = hasPermission(previousUser, resource, 'read');
+            const hasRead = hasPermission(nextUser, resource, 'read');
+            if (hadRead && !hasRead) {
+              queryClient.removeQueries({ queryKey: [resource] });
+            }
+          }
+        }
+
+        userRef.current = nextUser;
+        setUser(nextUser);
+        return nextUser;
+      } catch {
+        return userRef.current;
+      } finally {
+        activeRefreshPromiseRef.current = null;
+      }
+    })();
+
+    activeRefreshPromiseRef.current = promise;
+    return promise;
   }, []);
 
   useEffect(() => {
     configureAuthCallbacks({
       onAuthFailure: () => {
+        userRef.current = null;
         setUser(null);
       },
+      onForbidden: () => {
+        void refreshPermissions();
+      },
     });
-  }, []);
+  }, [refreshPermissions]);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    const handleFocus = () => {
+      void refreshPermissions();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshPermissions();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user, refreshPermissions]);
 
   useEffect(() => {
     if (bootstrapStartedRef.current) {
@@ -71,6 +161,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
 
         const currentUser = await meRequest();
+        userRef.current = currentUser;
         setUser(currentUser);
       } catch {
         clearSession();
@@ -86,7 +177,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const response = await loginRequest(credentials);
     setAccessToken(response.accessToken);
     setStoredRefreshToken(response.refreshToken);
+    userRef.current = response.user;
     setUser(response.user);
+    lastRefreshAtRef.current = Date.now();
   }, []);
 
   const logout = useCallback(async () => {
@@ -102,16 +195,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [clearSession]);
 
+  const can = useCallback(
+    (resource: PermissionResource, action: PermissionAction) =>
+      hasPermission(user, resource, action),
+    [user],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       isAuthenticated: Boolean(user),
       isBootstrapping,
       isAdmin: user?.role === 'Admin',
+      can,
+      refreshPermissions,
       login,
       logout,
     }),
-    [user, isBootstrapping, login, logout],
+    [user, isBootstrapping, can, refreshPermissions, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

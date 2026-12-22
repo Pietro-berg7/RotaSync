@@ -2,6 +2,12 @@ import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../features/auth/auth-store';
+import { NoAccessPage } from '../features/auth/no-access-page';
+import {
+  getFirstAllowedPath,
+  type PermissionAction,
+  type PermissionResource,
+} from '../features/auth/permissions';
 
 function SessionLoading() {
   return (
@@ -50,14 +56,44 @@ interface AdminGuardProps {
 }
 
 export function AdminGuard({ children }: AdminGuardProps) {
-  const { isAdmin, isBootstrapping } = useAuth();
+  const { isAdmin, isBootstrapping, user } = useAuth();
 
   if (isBootstrapping) {
     return <SessionLoading />;
   }
 
   if (!isAdmin) {
-    return <Navigate to="/orders" replace />;
+    const fallback = user ? getFirstAllowedPath(user) : '/orders';
+    return <Navigate to={fallback} replace />;
+  }
+
+  return children ? <>{children}</> : <Outlet />;
+}
+
+interface PermissionGuardProps {
+  resource: PermissionResource;
+  action: PermissionAction;
+  children?: ReactNode;
+}
+
+export function PermissionGuard({
+  resource,
+  action,
+  children,
+}: PermissionGuardProps) {
+  const { user, can, isBootstrapping } = useAuth();
+  const location = useLocation();
+
+  if (isBootstrapping) {
+    return <SessionLoading />;
+  }
+
+  if (!can(resource, action)) {
+    const fallbackPath = getFirstAllowedPath(user);
+    if (fallbackPath === location.pathname) {
+      return <NoAccessPage />;
+    }
+    return <Navigate to={fallbackPath} replace />;
   }
 
   return children ? <>{children}</> : <Outlet />;

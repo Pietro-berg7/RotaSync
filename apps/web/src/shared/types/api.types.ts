@@ -1,3 +1,5 @@
+import type { UserPermissions } from '../../features/auth/permissions';
+
 export interface PagedResult<T> {
   items: T[];
   page: number;
@@ -21,4 +23,5 @@ export interface UserIdentity {
   name: string;
   email: string;
   role: string;
+  permissions: UserPermissions;
 }

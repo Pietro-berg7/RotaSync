@@ -15,6 +15,7 @@ import {
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Badge, Button } from '../components/ui';
 import { useAuth } from '../features/auth/auth-store';
+import type { PermissionResource } from '../features/auth/permissions';
 
 type ThemeMode = 'light' | 'dark';
 
@@ -33,7 +34,15 @@ function getInitialTheme(): ThemeMode {
     : 'light';
 }
 
-const navItems = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  adminOnly: boolean;
+  permissionResource?: PermissionResource;
+}
+
+const navItems: readonly NavItem[] = [
   {
     to: '/dashboard',
     label: 'Dashboard',
@@ -45,18 +54,21 @@ const navItems = [
     label: 'Pedidos',
     icon: ClipboardList,
     adminOnly: false,
+    permissionResource: 'orders',
   },
   {
     to: '/customers',
     label: 'Clientes',
     icon: Users,
     adminOnly: false,
+    permissionResource: 'customers',
   },
   {
     to: '/products',
     label: 'Produtos',
     icon: Package,
     adminOnly: false,
+    permissionResource: 'products',
   },
   {
     to: '/sellers',
@@ -64,16 +76,24 @@ const navItems = [
     icon: UserCog,
     adminOnly: true,
   },
-] as const;
+];
 
 export function AppLayout() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, can, logout } = useAuth();
   const navigate = useNavigate();
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const visibleNavItems = navItems.filter((item) => !item.adminOnly || isAdmin);
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.adminOnly) {
+      return isAdmin;
+    }
+    if (item.permissionResource) {
+      return can(item.permissionResource, 'read');
+    }
+    return true;
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);

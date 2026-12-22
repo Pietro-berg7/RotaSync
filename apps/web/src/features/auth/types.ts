@@ -1,4 +1,5 @@
 import type { UserIdentity } from '../../shared/types/api.types';
+import type { PermissionAction, PermissionResource } from './permissions';
 
 export interface LoginRequest {
   email: string;
@@ -25,6 +26,8 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   isBootstrapping: boolean;
   isAdmin: boolean;
+  can: (resource: PermissionResource, action: PermissionAction) => boolean;
+  refreshPermissions: () => Promise<UserIdentity | null>;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
 }

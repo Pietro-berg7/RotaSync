@@ -18,6 +18,7 @@ interface RefreshResponse {
 export interface AuthCallbacks {
   onTokenRefreshed?: (tokens: RefreshResponse) => void;
   onAuthFailure?: () => void;
+  onForbidden?: () => void;
 }
 
 const SKIP_REFRESH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout'];
@@ -137,6 +138,14 @@ httpClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as RetryableRequestConfig | undefined;
+
+    if (error.response?.status === 403) {
+      const url = originalRequest?.url?.toLowerCase() ?? '';
+      if (!url.includes('/auth/me') && !shouldSkipRefresh(url)) {
+        authCallbacks.onForbidden?.();
+      }
+      return Promise.reject(error);
+    }
 
     if (
       error.response?.status !== 401 ||

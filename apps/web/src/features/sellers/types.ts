@@ -1,8 +1,11 @@
+import type { UserPermissions } from '../auth/permissions';
+
 export interface SellerDto {
   id: string;
   name: string;
   email: string;
   isActive: boolean;
+  permissions: UserPermissions;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -25,4 +28,5 @@ export interface UpdateSellerPayload {
   email: string;
   isActive: boolean;
   password?: string;
+  permissions?: UserPermissions;
 }

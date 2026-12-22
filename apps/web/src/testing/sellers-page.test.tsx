@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminGuard } from '../app/guards';
+import { DEFAULT_SELLER_PERMISSIONS } from '../features/auth/permissions';
 import * as sellersApi from '../features/sellers/sellers-api';
 import { SellersPage } from '../features/sellers/sellers-page';
 import type { SellerDto } from '../features/sellers/types';
@@ -20,6 +21,11 @@ function makeSeller(overrides: Partial<SellerDto> = {}): SellerDto {
     name: 'Vendedor RotaSync',
     email: 'seller@rotasync.dev',
     isActive: true,
+    permissions: {
+      orders: { ...DEFAULT_SELLER_PERMISSIONS.orders },
+      products: { ...DEFAULT_SELLER_PERMISSIONS.products },
+      customers: { ...DEFAULT_SELLER_PERMISSIONS.customers },
+    },
     createdAt: '2026-12-20T10:00:00Z',
     updatedAt: null,
     ...overrides,
@@ -206,6 +212,7 @@ describe('SellersPage', () => {
         name: 'Vendedor Atualizado',
         email: 'seller@rotasync.dev',
         isActive: false,
+        permissions: DEFAULT_SELLER_PERMISSIONS,
       });
     });
   });
