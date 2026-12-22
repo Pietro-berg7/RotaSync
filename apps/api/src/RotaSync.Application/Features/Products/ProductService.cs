@@ -61,11 +61,15 @@ public sealed class ProductService(
             throw new ConflictException($"A product with SKU '{normalizedSku}' already exists.");
         }
 
+        var initialStockQty = string.Equals(currentUser.Role, "Seller", StringComparison.OrdinalIgnoreCase)
+            ? 0
+            : request.StockQty;
+
         var product = Product.Create(
             normalizedSku,
             request.Name,
             request.Price,
-            request.StockQty,
+            initialStockQty,
             request.IsActive);
 
         await productRepository.AddAsync(product, ct);

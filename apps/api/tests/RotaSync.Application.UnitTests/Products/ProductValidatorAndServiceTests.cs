@@ -194,4 +194,36 @@ public class ProductValidatorAndServiceTests
 
         await act.Should().ThrowAsync<DomainException>();
     }
+
+    [Fact]
+    public async Task CreateAsync_WhenRoleIsSeller_ShouldForceInitialStockQtyToZero()
+    {
+        _currentUser.SetupGet(u => u.Role).Returns("Seller");
+        _productRepository.Setup(r => r.ExistsBySkuAsync("ROT-010", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await _sut.CreateAsync(new CreateProductRequest("rot-010", "Produto Vendedor", 25m, 99));
+
+        result.StockQty.Should().Be(0);
+        _productRepository.Verify(r => r.AddAsync(
+            It.Is<Product>(p => p.Sku == "ROT-010" && p.StockQty == 0),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenRoleIsAdmin_ShouldPreserveRequestedStockQty()
+    {
+        _currentUser.SetupGet(u => u.Role).Returns("Admin");
+        _productRepository.Setup(r => r.ExistsBySkuAsync("ROT-011", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await _sut.CreateAsync(new CreateProductRequest("rot-011", "Produto Admin", 25m, 42));
+
+        result.StockQty.Should().Be(42);
+        _productRepository.Verify(r => r.AddAsync(
+            It.Is<Product>(p => p.Sku == "ROT-011" && p.StockQty == 42),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

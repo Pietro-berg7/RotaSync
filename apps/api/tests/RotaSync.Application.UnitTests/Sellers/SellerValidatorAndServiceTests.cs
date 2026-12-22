@@ -6,10 +6,12 @@ using RotaSync.Application.Common.Abstractions.Persistence;
 using RotaSync.Application.Features.Sellers;
 using RotaSync.Application.Features.Sellers.DTOs;
 using RotaSync.Application.Features.Sellers.Validators;
+using RotaSync.Application.Features.Users.DTOs;
 using RotaSync.Application.UnitTests.Common;
 using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Users.Entities;
 using RotaSync.Domain.Users.Enums;
+using RotaSync.Domain.Users.ValueObjects;
 
 namespace RotaSync.Application.UnitTests.Sellers;
 
@@ -298,5 +300,99 @@ public class SellerValidatorAndServiceTests
         var act = () => _sut.GetPagedAsync(null, null, page, pageSize);
 
         await act.Should().ThrowAsync<DomainException>();
+    }
+
+    [Fact]
+    public void UpdateValidator_WhenPermissionsViolateDependencies_ShouldFail()
+    {
+        var invalidPermissions = new UserPermissionsDto(
+            Orders: new ResourcePermissionsDto(Read: false, Create: true, Update: false, Delete: false),
+            Products: new ResourcePermissionsDto(Read: false, Create: false, Update: false, Delete: false),
+            Customers: new ResourcePermissionsDto(Read: true, Create: false, Update: false, Delete: false));
+
+        var request = new UpdateSellerRequest("Vendedor", "seller@rotasync.dev", true, null, invalidPermissions);
+
+        var result = _updateValidator.Validate(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == "Permissions");
+    }
+
+    [Fact]
+    public void UpdateValidator_WhenPermissionGroupIsNull_ShouldFail()
+    {
+        var invalidPermissions = new UserPermissionsDto(
+            Orders: null!,
+            Products: new ResourcePermissionsDto(Read: true, Create: false, Update: false, Delete: false),
+            Customers: new ResourcePermissionsDto(Read: true, Create: false, Update: false, Delete: false));
+
+        var request = new UpdateSellerRequest("Vendedor", "seller@rotasync.dev", true, null, invalidPermissions);
+
+        var result = _updateValidator.Validate(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == "Permissions.Orders");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenPermissionsOmitted_ShouldPreserveExistingPermissions()
+    {
+        var seller = User.Create("Vendedor", "seller@rotasync.dev", "hash", UserRole.Seller);
+        var customPermissions = new UserPermissions(
+            Orders: new ResourcePermissions(Read: true, Create: true, Update: true, Delete: false),
+            Products: new ResourcePermissions(Read: true, Create: true, Update: false, Delete: false),
+            Customers: new ResourcePermissions(Read: true, Create: true, Update: false, Delete: false));
+        seller.UpdatePermissions(customPermissions);
+
+        var request = new UpdateSellerRequest("Vendedor Atualizado", "seller@rotasync.dev", true, null, Permissions: null);
+        _userRepository.Setup(r => r.GetSellerByIdAsync(seller.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(seller);
+        _userRepository.Setup(r => r.ExistsByEmailAsync("seller@rotasync.dev", seller.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await _sut.UpdateAsync(seller.Id, request);
+
+        seller.Permissions.Should().Be(customPermissions);
+        result.Permissions.Should().Be(UserPermissionsDto.FromDomain(customPermissions));
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenPermissionsProvided_ShouldUpdatePermissions()
+    {
+        var seller = User.Create("Vendedor", "seller@rotasync.dev", "hash", UserRole.Seller);
+        var newPermissions = new UserPermissionsDto(
+            Orders: new ResourcePermissionsDto(Read: true, Create: false, Update: false, Delete: false),
+            Products: new ResourcePermissionsDto(Read: true, Create: true, Update: true, Delete: false),
+            Customers: new ResourcePermissionsDto(Read: true, Create: false, Update: false, Delete: false));
+
+        var request = new UpdateSellerRequest("Vendedor", "seller@rotasync.dev", true, null, newPermissions);
+        _userRepository.Setup(r => r.GetSellerByIdAsync(seller.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(seller);
+        _userRepository.Setup(r => r.ExistsByEmailAsync("seller@rotasync.dev", seller.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await _sut.UpdateAsync(seller.Id, request);
+
+        seller.Permissions.Should().Be(newPermissions.ToDomain());
+        result.Permissions.Should().Be(newPermissions);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenPermissionsViolateDependencies_ShouldThrowValidationException()
+    {
+        var seller = User.Create("Vendedor", "seller@rotasync.dev", "hash", UserRole.Seller);
+        var invalidPermissions = new UserPermissionsDto(
+            Orders: new ResourcePermissionsDto(Read: true, Create: true, Update: false, Delete: false),
+            Products: new ResourcePermissionsDto(Read: false, Create: false, Update: false, Delete: false),
+            Customers: new ResourcePermissionsDto(Read: true, Create: false, Update: false, Delete: false));
+
+        var request = new UpdateSellerRequest("Vendedor", "seller@rotasync.dev", true, null, invalidPermissions);
+
+        var act = () => _sut.UpdateAsync(seller.Id, request);
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

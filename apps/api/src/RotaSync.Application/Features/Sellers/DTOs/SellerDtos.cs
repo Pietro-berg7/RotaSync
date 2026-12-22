@@ -1,3 +1,5 @@
+using RotaSync.Application.Features.Users.DTOs;
+
 namespace RotaSync.Application.Features.Sellers.DTOs;
 
 public sealed record SellerDto(
@@ -6,7 +8,8 @@ public sealed record SellerDto(
     string Email,
     bool IsActive,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    UserPermissionsDto Permissions);
 
 public sealed record CreateSellerRequest(
     string Name,
@@ -17,7 +20,8 @@ public sealed record UpdateSellerRequest(
     string Name,
     string Email,
     bool IsActive,
-    string? Password = null);
+    string? Password = null,
+    UserPermissionsDto? Permissions = null);
 
 public sealed record SellerQuery(
     string? Search = null,

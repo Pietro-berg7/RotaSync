@@ -2,8 +2,11 @@ using FluentValidation;
 using RotaSync.Application.Common.Abstractions.Authentication;
 using RotaSync.Application.Common.Abstractions.Persistence;
 using RotaSync.Application.Features.Auth.DTOs;
+using RotaSync.Application.Features.Users.DTOs;
 using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Users.Entities;
+using RotaSync.Domain.Users.Enums;
+using RotaSync.Domain.Users.ValueObjects;
 
 namespace RotaSync.Application.Features.Auth;
 
@@ -146,5 +149,11 @@ public sealed class AuthService(
     }
 
     private static UserIdentityDto ToIdentityDto(User user) =>
-        new(user.Id, user.Name, user.Email, user.Role.ToString());
+        new(
+            user.Id,
+            user.Name,
+            user.Email,
+            user.Role.ToString(),
+            UserPermissionsDto.FromDomain(
+                user.Role == UserRole.Admin ? UserPermissions.FullAccess() : user.Permissions));
 }

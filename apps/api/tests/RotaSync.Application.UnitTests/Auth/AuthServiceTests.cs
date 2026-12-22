@@ -6,10 +6,12 @@ using RotaSync.Application.Common.Abstractions.Persistence;
 using RotaSync.Application.Features.Auth;
 using RotaSync.Application.Features.Auth.DTOs;
 using RotaSync.Application.Features.Auth.Validators;
+using RotaSync.Application.Features.Users.DTOs;
 using RotaSync.Application.UnitTests.Common;
 using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Users.Entities;
 using RotaSync.Domain.Users.Enums;
+using RotaSync.Domain.Users.ValueObjects;
 
 namespace RotaSync.Application.UnitTests.Auth;
 
@@ -76,7 +78,12 @@ public class AuthServiceTests
             AccessToken = "access-token",
             RefreshToken = "raw-refresh-token",
             ExpiresIn = 900,
-            User = new UserIdentityDto(user.Id, user.Name, user.Email, "Admin")
+            User = new UserIdentityDto(
+                user.Id,
+                user.Name,
+                user.Email,
+                "Admin",
+                UserPermissionsDto.FromDomain(UserPermissions.FullAccess()))
         });
         persistedToken.Should().NotBeNull();
         persistedToken!.UserId.Should().Be(user.Id);
@@ -238,7 +245,12 @@ public class AuthServiceTests
 
         var identity = await _sut.GetCurrentUserAsync();
 
-        identity.Should().BeEquivalentTo(new UserIdentityDto(user.Id, user.Name, user.Email, "Admin"));
+        identity.Should().BeEquivalentTo(new UserIdentityDto(
+            user.Id,
+            user.Name,
+            user.Email,
+            "Admin",
+            UserPermissionsDto.FromDomain(UserPermissions.FullAccess())));
     }
 
     [Fact]

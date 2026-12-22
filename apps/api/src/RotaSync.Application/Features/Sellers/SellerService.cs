@@ -3,6 +3,7 @@ using RotaSync.Application.Common.Abstractions.Authentication;
 using RotaSync.Application.Common.Abstractions.Persistence;
 using RotaSync.Application.Common.Models;
 using RotaSync.Application.Features.Sellers.DTOs;
+using RotaSync.Application.Features.Users.DTOs;
 using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Users.Entities;
 using RotaSync.Domain.Users.Enums;
@@ -95,6 +96,11 @@ public sealed class SellerService(
             await refreshTokenRepository.RevokeAllByUserIdAsync(seller.Id, now, ct);
         }
 
+        if (request.Permissions is not null)
+        {
+            seller.UpdatePermissions(request.Permissions.ToDomain());
+        }
+
         await unitOfWork.SaveChangesAsync(ct);
 
         return ToDto(seller);
@@ -118,5 +124,6 @@ public sealed class SellerService(
             user.Email,
             user.IsActive,
             user.CreatedAt,
-            user.UpdatedAt);
+            user.UpdatedAt,
+            UserPermissionsDto.FromDomain(user.Permissions));
 }
