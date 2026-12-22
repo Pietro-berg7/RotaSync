@@ -1,4 +1,4 @@
-.PHONY: help setup up down logs migrate seed test test-all reset
+.PHONY: help setup up down logs migrate seed test test-all reset web
 
 .DEFAULT_GOAL := help
 
@@ -15,6 +15,7 @@ help: ## Lista todos os alvos disponíveis
 	@echo   seed         Executa o seed idempotente de usuarios no container da API
 	@echo   test         Executa testes unitarios e de integracao da API
 	@echo   test-all     Executa todas as suites de testes disponiveis no monorepo
+	@echo   web          Inicia o painel web em modo desenvolvimento (Vite)
 	@echo   reset        DESTRUTIVO: apaga volumes do banco e recria o ambiente
 
 setup: ## Cria .env (se ausente), sobe db + api e aplica migrations
@@ -43,6 +44,10 @@ test: ## Executa testes unitarios, arquitetura e integracao da API (PostgreSQL i
 	dotnet test apps/api/RotaSync.sln
 
 test-all: test ## Executa todas as suites de testes disponiveis no monorepo
+	npm --prefix apps/web test
+
+web: ## Inicia o painel web em modo desenvolvimento (Vite)
+	npm --prefix apps/web run dev
 
 reset: ## DESTRUTIVO: apaga volumes do banco e recria o ambiente do zero
 	docker compose down -v --remove-orphans
