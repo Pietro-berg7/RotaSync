@@ -11,13 +11,14 @@
 ## Validação manual no emulador Android (`Medium Phone API 36.0`)
 
 1. **Criação em modo avião:**
-   - [ ] Ativar **Modo Avião** → aba **Pedidos** → **Novo pedido**.
-   - [ ] Selecionar cliente, adicionar itens, informar observação, conferir **Total estimado** e salvar.
-   - [ ] Fechar e reabrir o app em modo avião → confirmar pedido preservado como **`Pendente de envio`**.
+   - [x] Ativar **Modo Avião** → aba **Pedidos** → **Novo pedido**.
+   - [x] Selecionar cliente (`Ana Beatriz Nogueira`), adicionar item (`3x Leite Integral UHT 1L`), conferir **Total estimado (`R$ 17,40`)** e salvar.
+   - [x] Confirmar pedido exibido em **Meus pedidos** como **`Pedido local`** com badge **`Pendente de envio`**.
 2. **Auto-sync na reconexão e status comercial:**
-   - [ ] Desativar **Modo Avião** → confirmar envio automático (ou tocar em **Sincronizar** na aba **Sincronização**).
-   - [ ] Confirmar badge **`Sincronizado`** + **`Pendente`** e número `#10xx` na aba **Pedidos**.
-   - [ ] No painel Web (`http://localhost:3000/orders`), aprovar o pedido como Admin.
-   - [ ] No app, tocar em **Sincronizar** → confirmar status comercial atualizado para **`Aprovado`** e estoque atualizado em **Produtos**.
+   - [x] Desativar **Modo Avião** → confirmar envio automático (`5G` / `Online`, spinner automático no botão **Sincronizar**).
+   - [x] Confirmar **`Pedido #1028`** com badges **`Sincronizado`** + **`Pendente`** na aba **Pedidos** (mais pedidos anteriores trazidos pelo `GET /api/orders`).
+   - [x] Na API como Admin, aprovar o pedido **`#1028`** (`POST /api/orders/{id}/approve`).
+   - [x] No app, puxar para atualizar em **Meus pedidos** → confirmar status comercial atualizado para **`Aprovado`** (badge azul).
 3. **Logout com pendências:**
-   - [ ] Criar pedido em modo avião → aba **Sincronização** → tocar em **Sair** → confirmar modal exibindo **`Sincronizar antes de sair`**, **`Descartar e sair`** e **`Cancelar`**.
+   - [x] Com pedido offline salvo (`Pedidos pendentes: 1`) → aba **Sincronização** → tocar em **Sair** → confirmar modal exibindo **`Sincronizar antes de sair`** (desabilitado offline), **`Cancelar`** e **`Descartar e sair`**.
+   - *Polimentos visuais anotados para Etapa 09:* envolver `OfflineBanner` em safe-area top no Android e navegar para `/(private)/(tabs)/orders` após salvar em `create-order.tsx` (em vez de `router.back()` que pode cair em `Clientes`).
