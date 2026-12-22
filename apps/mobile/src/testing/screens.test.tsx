@@ -48,6 +48,19 @@ function createAuthMock(overrides: Partial<AuthContextValue> = {}): AuthContextV
     refreshPermissions: jest.fn(async () => undefined),
     db: null,
     catalogSyncService: null,
+    syncEngine: null,
+    syncRevision: 0,
+    isSyncing: false,
+    lastSyncResult: null,
+    notifyDataChanged: jest.fn(),
+    triggerSync: jest.fn(async () => ({
+      skippedOffline: false,
+      queue: null,
+      catalog: null,
+      serverOrdersCount: 0,
+      blockedByCreatePermission: false,
+      error: null,
+    })),
     ...overrides,
   };
 }
@@ -263,7 +276,7 @@ describe('Mobile screens', () => {
       expect(screen.getByText('Offline')).toBeOnTheScreen();
 
       const syncButton = screen.getByRole('button', {
-        name: 'Sincronizar catálogo',
+        name: 'Sincronizar',
       });
       expect(syncButton).toBeDisabled();
 

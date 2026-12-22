@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { CustomerRepository } from '@/features/customers/customer-repository';
 import { ProductRepository } from '@/features/products/product-repository';
 import { NetworkStatusBadge } from '@/features/sync/components/network-status-badge';
+import type { SyncAllResult } from '@/features/sync/sync-engine';
 import { SyncMetaRepository } from '@/features/sync/sync-meta-repository';
 import { useNetwork } from '@/providers/network-provider';
 import { Button } from '@/shared/components/button';
@@ -17,8 +18,51 @@ export interface SyncScreenProps {
   lastSyncTrigger?: string | number;
 }
 
+function buildSyncFeedbackMessages(result: SyncAllResult): {
+  successMessage: string | null;
+  warningMessage: string | null;
+  errorMessage: string | null;
+} {
+  if (result.skippedOffline) {
+    return {
+      successMessage: null,
+      warningMessage: 'Sem conexão com a internet. Sincronização não executada.',
+      errorMessage: null,
+    };
+  }
+
+  const parts: string[] = [];
+
+  if (result.queue) {
+    parts.push(
+      `Pedidos: ${result.queue.syncedCount} enviado(s), ${result.queue.failedCount} com falha.`
+    );
+  }
+
+  if (result.catalog) {
+    parts.push(
+      `Catálogo: ${result.catalog.customersCount} cliente(s) e ${result.catalog.productsCount} produto(s) em ${formatDateTime(result.catalog.serverTime)}.`
+    );
+  }
+
+  if (result.serverOrdersCount > 0) {
+    parts.push(`Status atualizados: ${result.serverOrdersCount} pedido(s).`);
+  }
+
+  const warningMessage = result.blockedByCreatePermission
+    ? 'Envio pausado: permissão de criar pedidos revogada.'
+    : null;
+
+  return {
+    successMessage: parts.length > 0 ? parts.join(' ') : null,
+    warningMessage,
+    errorMessage: result.error,
+  };
+}
+
 export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
-  const { user, logout, db, catalogSyncService } = useAuth();
+  const { user, logout, db, triggerSync, isSyncing: isGlobalSyncing, syncRevision } =
+    useAuth();
   const { isOnline } = useNetwork();
 
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
@@ -26,12 +70,17 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
   const [productsCount, setProductsCount] = useState(0);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
 
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncingLocal, setIsSyncingLocal] = useState(false);
   const [syncSuccessMessage, setSyncSuccessMessage] = useState<string | null>(null);
+  const [syncWarningMessage, setSyncWarningMessage] = useState<string | null>(null);
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isSyncingBeforeLogout, setIsSyncingBeforeLogout] = useState(false);
   const [pendingLogoutCount, setPendingLogoutCount] = useState<number | null>(null);
+  const [logoutModalError, setLogoutModalError] = useState<string | null>(null);
+
+  const isSyncBusy = isGlobalSyncing || isSyncingLocal || isSyncingBeforeLogout;
 
   const loadLocalSummary = useCallback(async () => {
     if (!db) {
@@ -61,35 +110,38 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
 
   useEffect(() => {
     void loadLocalSummary();
-  }, [loadLocalSummary, lastSyncTrigger]);
+  }, [loadLocalSummary, lastSyncTrigger, syncRevision]);
 
-  const handleSyncCatalog = async () => {
-    if (!catalogSyncService || !isOnline || isSyncing) {
+  const handleSync = async () => {
+    if (!isOnline || isSyncBusy) {
       return;
     }
 
-    setIsSyncing(true);
+    setIsSyncingLocal(true);
     setSyncSuccessMessage(null);
+    setSyncWarningMessage(null);
     setSyncErrorMessage(null);
 
     try {
-      const result = await catalogSyncService.syncCatalog();
+      const result = await triggerSync();
       await loadLocalSummary();
-      setSyncSuccessMessage(
-        `Catálogo atualizado: ${result.customersCount} cliente(s) e ${result.productsCount} produto(s) em ${formatDateTime(result.serverTime)}.`
-      );
+      const feedback = buildSyncFeedbackMessages(result);
+      setSyncSuccessMessage(feedback.successMessage);
+      setSyncWarningMessage(feedback.warningMessage);
+      setSyncErrorMessage(feedback.errorMessage);
     } catch (err) {
       setSyncErrorMessage(
-        extractErrorMessage(err, 'Falha ao sincronizar o catálogo.')
+        extractErrorMessage(err, 'Falha ao sincronizar os dados.')
       );
     } finally {
-      setIsSyncing(false);
+      setIsSyncingLocal(false);
     }
   };
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
 
+    setLogoutModalError(null);
     setIsLoggingOut(true);
     try {
       const result = await logout();
@@ -101,11 +153,67 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
     }
   };
 
+  const handleSyncBeforeLogout = async () => {
+    if (!isOnline || isSyncBusy || isLoggingOut || !db) {
+      return;
+    }
+
+    setIsSyncingBeforeLogout(true);
+    setLogoutModalError(null);
+
+    try {
+      const result = await triggerSync();
+      const remaining = await countPendingOrFailedOrders(db);
+      await loadLocalSummary();
+
+      if (remaining === 0 && !result.error) {
+        setIsLoggingOut(true);
+        try {
+          const logoutResult = await logout();
+          if (logoutResult.status === 'logged_out') {
+            setPendingLogoutCount(null);
+            return;
+          }
+          setPendingLogoutCount(logoutResult.pendingCount);
+        } finally {
+          setIsLoggingOut(false);
+        }
+      }
+
+      setPendingLogoutCount(remaining);
+      if (result.blockedByCreatePermission) {
+        setLogoutModalError(
+          `Ainda restam ${remaining} pedido(s) pendente(s) ou com falha. Envio pausado: permissão de criar pedidos revogada.`
+        );
+      } else if (result.error) {
+        setLogoutModalError(
+          `Não foi possível sincronizar todos os pedidos (${result.error}). Ainda restam ${remaining} pedido(s) pendente(s) ou com falha.`
+        );
+      } else {
+        setLogoutModalError(
+          `Ainda restam ${remaining} pedido(s) pendente(s) ou com falha no aparelho. Corrija-os antes de sair ou escolha descartar e sair.`
+        );
+      }
+    } catch (err) {
+      const remaining = await countPendingOrFailedOrders(db);
+      setPendingLogoutCount(remaining);
+      setLogoutModalError(
+        extractErrorMessage(
+          err,
+          `Falha ao sincronizar antes de sair. Ainda restam ${remaining} pedido(s) pendente(s) ou com falha.`
+        )
+      );
+    } finally {
+      setIsSyncingBeforeLogout(false);
+    }
+  };
+
   const handleConfirmDiscardAndLogout = async () => {
     setIsLoggingOut(true);
     try {
       await logout({ forceDiscardPending: true });
       setPendingLogoutCount(null);
+      setLogoutModalError(null);
     } finally {
       setIsLoggingOut(false);
     }
@@ -171,8 +279,16 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
           </View>
         ) : null}
 
+        {syncWarningMessage ? (
+          <View className="mt-3 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-3">
+            <Text className="text-sm font-medium text-warning">
+              {syncWarningMessage}
+            </Text>
+          </View>
+        ) : null}
+
         {syncErrorMessage ? (
-          <View className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-3">
+          <View className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-3">
             <Text className="text-sm font-medium text-danger">
               {syncErrorMessage}
             </Text>
@@ -181,16 +297,16 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
 
         <Button
           variant="primary"
-          title="Sincronizar catálogo"
-          loading={isSyncing}
-          disabled={!isOnline || isSyncing || !catalogSyncService}
-          onPress={handleSyncCatalog}
+          title="Sincronizar"
+          loading={isSyncBusy}
+          disabled={!isOnline || isSyncBusy}
+          onPress={handleSync}
           className="mt-4"
         />
 
         {!isOnline ? (
           <Text className="mt-2 text-center text-xs text-muted">
-            Conecte-se à internet para sincronizar o catálogo.
+            Conecte-se à internet para sincronizar.
           </Text>
         ) : null}
       </Card>
@@ -209,7 +325,10 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
         visible={pendingLogoutCount !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setPendingLogoutCount(null)}
+        onRequestClose={() => {
+          setPendingLogoutCount(null);
+          setLogoutModalError(null);
+        }}
       >
         <View className="flex-1 items-center justify-center bg-text/50 px-5">
           <Card className="w-full">
@@ -221,22 +340,37 @@ export function SyncScreen({ lastSyncTrigger }: SyncScreenProps) {
               falha salvos neste aparelho. Ao sair agora, esses dados locais
               serão descartados.
             </Text>
-            <Text className="mt-2 text-xs text-muted">
-              A opção de sincronizar pedidos antes de sair estará disponível na
-              Etapa 08.
-            </Text>
+
+            {logoutModalError ? (
+              <View className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2.5">
+                <Text className="text-xs font-medium text-danger">
+                  {logoutModalError}
+                </Text>
+              </View>
+            ) : null}
+
             <View className="mt-5 gap-2.5">
+              <Button
+                variant="primary"
+                title="Sincronizar antes de sair"
+                loading={isSyncingBeforeLogout}
+                disabled={!isOnline || isSyncBusy || isLoggingOut}
+                onPress={handleSyncBeforeLogout}
+              />
               <Button
                 variant="secondary"
                 title="Cancelar"
-                disabled={isLoggingOut}
-                onPress={() => setPendingLogoutCount(null)}
+                disabled={isLoggingOut || isSyncingBeforeLogout}
+                onPress={() => {
+                  setPendingLogoutCount(null);
+                  setLogoutModalError(null);
+                }}
               />
               <Button
                 variant="danger"
                 title="Descartar e sair"
                 loading={isLoggingOut}
-                disabled={isLoggingOut}
+                disabled={isLoggingOut || isSyncingBeforeLogout}
                 onPress={handleConfirmDiscardAndLogout}
               />
             </View>
