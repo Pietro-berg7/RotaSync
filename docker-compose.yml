@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: rotasync-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rotasync}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rotasync_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-rotasync}
+    ports:
+      - "5432:5432"
+    volumes:
+      - rotasync_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: rotasync-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-rotasync};Username=${POSTGRES_USER:-rotasync};Password=${POSTGRES_PASSWORD:-rotasync_dev_password}
+      Database__AutoMigrate: "true"
+    ports:
+      - "${API_PORT:-5000}:8080"
+
+volumes:
+  rotasync_pgdata:
