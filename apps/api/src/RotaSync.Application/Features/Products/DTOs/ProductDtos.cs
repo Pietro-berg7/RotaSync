@@ -8,7 +8,8 @@ public sealed record ProductDto(
     int StockQty,
     bool IsActive,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    uint Version = 0);
 
 public sealed record CreateProductRequest(
     string Sku,
@@ -21,8 +22,10 @@ public sealed record UpdateProductRequest(
     string Sku,
     string Name,
     decimal Price,
-    bool IsActive);
+    bool IsActive,
+    uint? Version = null);
 
 public sealed record AdjustStockRequest(
     int Delta,
-    string Reason);
+    string Reason,
+    uint? Version = null);

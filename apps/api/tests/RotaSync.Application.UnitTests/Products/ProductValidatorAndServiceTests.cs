@@ -1,11 +1,13 @@
 using FluentAssertions;
 using FluentValidation;
 using Moq;
+using RotaSync.Application.Common.Abstractions.Authentication;
 using RotaSync.Application.Common.Abstractions.Persistence;
 using RotaSync.Application.Features.Products;
 using RotaSync.Application.Features.Products.DTOs;
 using RotaSync.Application.Features.Products.Validators;
 using RotaSync.Application.UnitTests.Common;
+using RotaSync.Domain.Auditing.Entities;
 using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Products.Entities;
 
@@ -14,18 +16,28 @@ namespace RotaSync.Application.UnitTests.Products;
 public class ProductValidatorAndServiceTests
 {
     private readonly Mock<IProductRepository> _productRepository = new();
+    private readonly Mock<IAuditLogRepository> _auditLogRepository = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
+    private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly MutableTimeProvider _timeProvider = new(new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero));
     private readonly CreateProductRequestValidator _createValidator = new();
     private readonly UpdateProductRequestValidator _updateValidator = new();
     private readonly AdjustStockRequestValidator _adjustStockValidator = new();
     private readonly ProductService _sut;
+    private readonly Guid _userId = Guid.NewGuid();
 
     public ProductValidatorAndServiceTests()
     {
+        _currentUser.SetupGet(u => u.UserId).Returns(_userId);
+        _unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<ProductDto>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<ProductDto>> op, CancellationToken ct) => op(ct));
+
         _sut = new ProductService(
             _productRepository.Object,
+            _auditLogRepository.Object,
             _unitOfWork.Object,
+            _currentUser.Object,
             _timeProvider,
             _createValidator,
             _updateValidator,
@@ -71,12 +83,13 @@ public class ProductValidatorAndServiceTests
     public async Task UpdateAsync_ShouldNotChangeStockQty()
     {
         var product = Product.Create("ROT-001", "Antigo", 10m, 25, isActive: true);
+        product.SetVersion(7);
         _productRepository.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
         _productRepository.Setup(r => r.ExistsBySkuAsync("ROT-001", product.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
-        var result = await _sut.UpdateAsync(product.Id, new UpdateProductRequest("rot-001", "Novo", 19.90m, false));
+        var result = await _sut.UpdateAsync(product.Id, new UpdateProductRequest("rot-001", "Novo", 19.90m, false, Version: 7));
 
         result.Should().BeEquivalentTo(new
         {
@@ -84,22 +97,67 @@ public class ProductValidatorAndServiceTests
             Name = "Novo",
             Price = 19.90m,
             StockQty = 25,
-            IsActive = false
+            IsActive = false,
+            Version = 7u
         });
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task AdjustStockAsync_WhenResultIsValid_ShouldPersistNewStockQty()
+    public async Task UpdateAsync_WhenVersionMismatches_ShouldThrowVersionConflict()
     {
-        var product = Product.Create("ROT-001", "Item", 10m, 10);
+        var product = Product.Create("ROT-001", "Antigo", 10m, 25, isActive: true);
+        product.SetVersion(7);
         _productRepository.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
 
-        var result = await _sut.AdjustStockAsync(product.Id, new AdjustStockRequest(-4, "Avaria"));
+        var act = () => _sut.UpdateAsync(product.Id, new UpdateProductRequest("rot-001", "Novo", 19.90m, true, Version: 6));
+
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be(ConflictCodes.VersionConflict);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AdjustStockAsync_WhenResultIsValid_ShouldPersistNewStockQtyAndAuditLog()
+    {
+        var product = Product.Create("ROT-001", "Item", 10m, 10);
+        product.SetVersion(3);
+        _productRepository.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
+
+        AuditLog? capturedLog = null;
+        _auditLogRepository
+            .Setup(r => r.AddAsync(It.IsAny<AuditLog>(), It.IsAny<CancellationToken>()))
+            .Callback<AuditLog, CancellationToken>((log, _) => capturedLog = log)
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.AdjustStockAsync(product.Id, new AdjustStockRequest(-4, "Avaria", Version: 3));
 
         result.StockQty.Should().Be(6);
+        capturedLog.Should().NotBeNull();
+        capturedLog!.UserId.Should().Be(_userId);
+        capturedLog.Entity.Should().Be("Product");
+        capturedLog.EntityId.Should().Be(product.Id);
+        capturedLog.Action.Should().Be("StockAdjustment");
+        capturedLog.After.Should().Contain("Avaria");
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AdjustStockAsync_WhenVersionMismatches_ShouldThrowVersionConflictAndNotWriteAudit()
+    {
+        var product = Product.Create("ROT-001", "Item", 10m, 10);
+        product.SetVersion(3);
+        _productRepository.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
+
+        var act = () => _sut.AdjustStockAsync(product.Id, new AdjustStockRequest(-4, "Avaria", Version: 2));
+
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be(ConflictCodes.VersionConflict);
+        _auditLogRepository.Verify(r => r.AddAsync(It.IsAny<AuditLog>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -114,6 +172,7 @@ public class ProductValidatorAndServiceTests
         await act.Should().ThrowAsync<UnprocessableEntityException>()
             .WithMessage("Stock quantity cannot become negative.");
         product.StockQty.Should().Be(3);
+        _auditLogRepository.Verify(r => r.AddAsync(It.IsAny<AuditLog>(), It.IsAny<CancellationToken>()), Times.Never);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 

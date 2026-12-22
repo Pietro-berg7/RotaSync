@@ -1,7 +1,10 @@
+using System.Text.Json;
 using FluentValidation;
+using RotaSync.Application.Common.Abstractions.Authentication;
 using RotaSync.Application.Common.Abstractions.Persistence;
 using RotaSync.Application.Common.Models;
 using RotaSync.Application.Features.Products.DTOs;
+using RotaSync.Domain.Auditing.Entities;
 using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Products.Entities;
 
@@ -9,7 +12,9 @@ namespace RotaSync.Application.Features.Products;
 
 public sealed class ProductService(
     IProductRepository productRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
+    ICurrentUser currentUser,
     TimeProvider timeProvider,
     IValidator<CreateProductRequest> createValidator,
     IValidator<UpdateProductRequest> updateValidator,
@@ -76,6 +81,8 @@ public sealed class ProductService(
         var product = await productRepository.GetByIdAsync(id, ct)
             ?? throw new NotFoundException($"Product '{id}' was not found.");
 
+        EnsureVersionMatches(product, request.Version);
+
         var normalizedSku = Product.NormalizeSku(request.Sku);
         if (await productRepository.ExistsBySkuAsync(normalizedSku, excludeId: id, ct))
         {
@@ -101,13 +108,53 @@ public sealed class ProductService(
     {
         await adjustStockValidator.ValidateAndThrowAsync(request, ct);
 
-        var product = await productRepository.GetByIdAsync(id, ct)
-            ?? throw new NotFoundException($"Product '{id}' was not found.");
+        return await unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            var product = await productRepository.GetByIdAsync(id, token)
+                ?? throw new NotFoundException($"Product '{id}' was not found.");
 
-        product.AdjustStock(request.Delta);
-        await unitOfWork.SaveChangesAsync(ct);
+            EnsureVersionMatches(product, request.Version);
 
-        return ToDto(product);
+            var beforeJson = JsonSerializer.Serialize(new
+            {
+                stockQty = product.StockQty,
+                version = product.Version
+            });
+
+            product.AdjustStock(request.Delta);
+
+            var trimmedReason = request.Reason.Trim();
+            var afterJson = JsonSerializer.Serialize(new
+            {
+                stockQty = product.StockQty,
+                delta = request.Delta,
+                reason = trimmedReason
+            });
+
+            var auditLog = AuditLog.Create(
+                currentUser.UserId ?? Guid.Empty,
+                "Product",
+                product.Id,
+                "StockAdjustment",
+                beforeJson,
+                afterJson,
+                timeProvider.GetUtcNow().UtcDateTime);
+
+            await auditLogRepository.AddAsync(auditLog, token);
+            await unitOfWork.SaveChangesAsync(token);
+
+            return ToDto(product);
+        }, ct);
+    }
+
+    private static void EnsureVersionMatches(Product product, uint? expectedVersion)
+    {
+        if (expectedVersion.HasValue && expectedVersion.Value != product.Version)
+        {
+            throw new ConflictException(
+                "The product was modified by another user. Please refresh and try again.",
+                ConflictCodes.VersionConflict);
+        }
     }
 
     internal static ProductDto ToDto(Product product) =>
@@ -119,5 +166,6 @@ public sealed class ProductService(
             product.StockQty,
             product.IsActive,
             product.CreatedAt,
-            product.UpdatedAt);
+            product.UpdatedAt,
+            product.Version);
 }
