@@ -31,8 +31,15 @@
 - **Total automatizado unitário/integração:** **395/395 testes verdes**.
 - **Playwright E2E isolado (`scripts/testing/run-e2e.sh`):** verde em execução descartável (`0` containers sobrando e banco de desenvolvimento intocado).
 
-## Pendências externas (dependem do usuário)
+## Evidências remotas (GitHub Actions)
 
-- [ ] `git push origin main` e conferência dos 4 jobs remotos no GitHub Actions (`api`, `web`, `mobile`, `e2e`).
+- [x] **`git push origin main`** executado e **CI #2** (commit `45defb2`) passou **100% verde** nos 4 jobs:
+  - `API (.NET 10)` — verde (`1m 27s`)
+  - `Web (React + Vite)` — verde
+  - `Mobile (Expo + React Native)` — verde
+  - `E2E (Playwright + Isolated Docker Stack)` — verde
+
+## Pendências externas opcionais (dependem do usuário)
+
 - [ ] Criação da tag e Release `v1.0.0` no GitHub com [release-v1.0.0.md](release-v1.0.0.md).
 - [ ] Gravação do vídeo de 2–3 min e link real nos READMEs (e deploy opcional).
