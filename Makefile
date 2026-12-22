@@ -1,4 +1,4 @@
-.PHONY: help setup up down logs migrate seed test test-all reset web
+.PHONY: help setup up down logs migrate seed test test-all reset web mobile mobile-android
 
 .DEFAULT_GOAL := help
 
@@ -15,8 +15,10 @@ help: ## Lista todos os alvos disponíveis
 	@echo   seed         Executa o seed idempotente de usuarios no container da API
 	@echo   test         Executa testes unitarios e de integracao da API
 	@echo   test-all     Executa todas as suites de testes disponiveis no monorepo
-	@echo   web          Inicia o painel web em modo desenvolvimento (Vite)
-	@echo   reset        DESTRUTIVO: apaga volumes do banco e recria o ambiente
+	@echo   web            Inicia o painel web em modo desenvolvimento (Vite)
+	@echo   mobile         Inicia o app mobile em modo desenvolvimento (Expo)
+	@echo   mobile-android Inicia o app mobile no emulador Android (Expo)
+	@echo   reset          DESTRUTIVO: apaga volumes do banco e recria o ambiente
 
 setup: ## Cria .env (se ausente), sobe db + api e aplica migrations
 	@if [ ! -f .env ]; then cp .env.example .env && echo ".env criado a partir de .env.example"; else echo ".env ja existe (mantido)"; fi
@@ -45,9 +47,16 @@ test: ## Executa testes unitarios, arquitetura e integracao da API (PostgreSQL i
 
 test-all: test ## Executa todas as suites de testes disponiveis no monorepo
 	npm --prefix apps/web test
+	npm --prefix apps/mobile test
 
 web: ## Inicia o painel web em modo desenvolvimento (Vite)
 	npm --prefix apps/web run dev
+
+mobile: ## Inicia o app mobile em modo desenvolvimento (Expo)
+	npm --prefix apps/mobile run start
+
+mobile-android: ## Inicia o app mobile no emulador Android (Expo)
+	npm --prefix apps/mobile run android
 
 reset: ## DESTRUTIVO: apaga volumes do banco e recria o ambiente do zero
 	docker compose down -v --remove-orphans
