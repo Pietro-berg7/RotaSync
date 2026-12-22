@@ -25,6 +25,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found", exception.Message),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict", exception.Message),
+            UnprocessableEntityException => (StatusCodes.Status422UnprocessableEntity, "Unprocessable entity", exception.Message),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", exception.Message),
             DomainException => (StatusCodes.Status400BadRequest, "Domain rule violation", exception.Message),
             _ => (StatusCodes.Status500InternalServerError, "Internal server error", "An unexpected error occurred.")

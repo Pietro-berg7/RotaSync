@@ -24,6 +24,7 @@ public class GlobalExceptionHandlerTests
         { new ForbiddenException("Forbidden action"), StatusCodes.Status403Forbidden, "Forbidden" },
         { new NotFoundException("Entity missing"), StatusCodes.Status404NotFound, "Resource not found" },
         { new ConflictException("Version mismatch"), StatusCodes.Status409Conflict, "Conflict" },
+        { new UnprocessableEntityException("Stock quantity cannot become negative."), StatusCodes.Status422UnprocessableEntity, "Unprocessable entity" },
         { new InvalidOperationException("Unexpected crash"), StatusCodes.Status500InternalServerError, "Internal server error" }
     };
 

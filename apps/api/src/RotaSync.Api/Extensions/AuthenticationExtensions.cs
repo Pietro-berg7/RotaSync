@@ -60,7 +60,22 @@ public static class AuthenticationExtensions
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Secret)),
                 ClockSkew = TimeSpan.Zero,
                 NameClaimType = "sub",
-                RoleClaimType = "role"
+                RoleClaimType = "role",
+                LifetimeValidator = (notBefore, expires, _, parameters) =>
+                {
+                    var now = _timeProvider.GetUtcNow().UtcDateTime;
+                    if (notBefore.HasValue && now < notBefore.Value - parameters.ClockSkew)
+                    {
+                        return false;
+                    }
+
+                    if (expires.HasValue && now >= expires.Value + parameters.ClockSkew)
+                    {
+                        return false;
+                    }
+
+                    return true;
+                }
             };
         }
 
