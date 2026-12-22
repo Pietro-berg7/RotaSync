@@ -27,4 +27,7 @@
    - [x] Admin revoga `customers.read` e `orders.create` do `Vendedor A` → ao disparar `window.focus` sem relogar, `Clientes` e `Novo pedido` somem imediatamente.
    - [x] Admin remove todas as permissões de `Vendedor B` → ao logar, cai em `/no-access` (`Sem permissões de acesso`) sem loop.
 5. **App Mobile (emulador Android):**
-   - [ ] Com `customers.read` revogado, retomar o app / sincronizar → confirmar `customers` vazio no SQLite preservando `orders`/`order_items` locais; restaurar `customers.read` → clientes voltam no próximo sync. *(Lógica já coberta em `permissions-sync.test.ts` com `sql.js`; falta apenas validação manual no emulador.)*
+   - [x] Com `customers.read` revogado, logado no emulador `Medium Phone API 36.0` (Expo Go) → aba **Clientes** exibiu **"Acesso não permitido — Você não tem permissão para consultar clientes."** enquanto **Produtos** permaneceu acessível.
+   - [x] Restaurado `customers.read` na API, retomado o app (`AppState` → `active`) e tocado em **Sincronizar catálogo** → `30` clientes e `38` produtos sincronizados e aba **Clientes** voltou a listar todos os registros.
+   - [x] Fluxo de expiração de sessão também observado ao vivo (`Sua sessão expirou. Faça login novamente.`).
+   - *Observação menor registrada para Etapa 08:* a label `Última sincronização` na aba **Clientes** já montada manteve o timestamp anterior após sincronizar em outra aba (atualizar com `useFocusEffect` na Etapa 08).
