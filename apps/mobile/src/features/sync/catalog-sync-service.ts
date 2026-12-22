@@ -1,4 +1,5 @@
 import type { ISqliteDatabase } from '@/core/database/types';
+import { getSessionEpoch } from '@/features/auth/session-epoch';
 
 import { fetchCatalogSnapshot } from './sync-api';
 import { SyncMetaRepository } from './sync-meta-repository';
@@ -7,6 +8,7 @@ import type { CatalogSnapshotResponse, CatalogSyncResult } from './types';
 export interface CatalogSyncServiceOptions {
   db: ISqliteDatabase;
   fetchSnapshot?: () => Promise<CatalogSnapshotResponse>;
+  getSessionEpoch?: () => number;
 }
 
 function validateSnapshot(snapshot: CatalogSnapshotResponse): void {
@@ -28,12 +30,14 @@ export class CatalogSyncService {
   private readonly db: ISqliteDatabase;
   private readonly fetchSnapshot: () => Promise<CatalogSnapshotResponse>;
   private readonly syncMetaRepository: SyncMetaRepository;
+  private readonly getSessionEpoch: () => number;
   private activeSync: Promise<CatalogSyncResult> | null = null;
 
   constructor(options: CatalogSyncServiceOptions) {
     this.db = options.db;
     this.fetchSnapshot = options.fetchSnapshot ?? fetchCatalogSnapshot;
     this.syncMetaRepository = new SyncMetaRepository(options.db);
+    this.getSessionEpoch = options.getSessionEpoch ?? getSessionEpoch;
   }
 
   get isSyncing(): boolean {
@@ -53,14 +57,30 @@ export class CatalogSyncService {
   }
 
   private async executeSync(): Promise<CatalogSyncResult> {
+    const startEpoch = this.getSessionEpoch();
+
     // 1. Download snapshot OUTSIDE the SQLite transaction.
     const snapshot = await this.fetchSnapshot();
+
+    // Guard against stale responses after session change/logout.
+    if (this.getSessionEpoch() !== startEpoch) {
+      return {
+        customersCount: 0,
+        productsCount: 0,
+        serverTime: snapshot?.serverTime ?? '',
+      };
+    }
 
     // 2. Validate minimal contract before modifying local tables.
     validateSnapshot(snapshot);
 
     // 3. Replace catalog atomically without touching orders or order_items.
+    let wrote = false;
     await this.db.withTransactionAsync(async () => {
+      if (this.getSessionEpoch() !== startEpoch) {
+        return;
+      }
+
       await this.db.runAsync('DELETE FROM customers');
 
       for (const customer of snapshot.customers) {
@@ -103,7 +123,16 @@ export class CatalogSyncService {
 
       // 4. Update sync watermark ONLY at the very end of the successful transaction.
       await this.syncMetaRepository.setLastCatalogSyncAt(snapshot.serverTime, snapshot.serverTime);
+      wrote = true;
     });
+
+    if (!wrote) {
+      return {
+        customersCount: 0,
+        productsCount: 0,
+        serverTime: snapshot.serverTime,
+      };
+    }
 
     return {
       customersCount: snapshot.customers.length,

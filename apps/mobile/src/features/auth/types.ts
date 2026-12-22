@@ -24,3 +24,7 @@ export interface LoginPayload {
 export type LogoutGuardResult =
   | { status: 'logged_out' }
   | { status: 'pending_orders'; pendingCount: number };
+
+export type LoginResult =
+  | { status: 'authenticated'; user: UserIdentity }
+  | { status: 'account_conflict'; previousOwnerEmail: string | null; pendingCount: number };

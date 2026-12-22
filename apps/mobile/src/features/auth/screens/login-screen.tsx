@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   Text,
@@ -16,9 +17,18 @@ import { Button } from '@/shared/components/button';
 import { Card } from '@/shared/components/card';
 import { Input } from '@/shared/components/input';
 
+interface AccountConflictState {
+  email: string;
+  password: string;
+  previousOwnerEmail: string | null;
+  pendingCount: number;
+}
+
 export function LoginScreen() {
   const { login, sessionExpiredMessage, clearSessionExpiredMessage } = useAuth();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [accountConflict, setAccountConflict] = useState<AccountConflictState | null>(null);
+  const [isDiscardingConflict, setIsDiscardingConflict] = useState(false);
 
   const {
     control,
@@ -51,11 +61,46 @@ export function LoginScreen() {
   const onSubmit = async (values: LoginFormValues) => {
     handleFieldInteraction();
     try {
-      await login(values.email, values.password);
+      const result = await login(values.email, values.password);
+      if (result.status === 'account_conflict') {
+        setAccountConflict({
+          email: values.email,
+          password: values.password,
+          previousOwnerEmail: result.previousOwnerEmail,
+          pendingCount: result.pendingCount,
+        });
+      }
     } catch (err) {
       setSubmitError(
         extractErrorMessage(err, 'Não foi possível entrar. Verifique suas credenciais.')
       );
+    }
+  };
+
+  const handleCancelConflict = () => {
+    if (isDiscardingConflict) return;
+    setAccountConflict(null);
+  };
+
+  const handleConfirmDiscardAndLogin = async () => {
+    if (!accountConflict || isDiscardingConflict) return;
+
+    setIsDiscardingConflict(true);
+    setSubmitError(null);
+    try {
+      const result = await login(accountConflict.email, accountConflict.password, {
+        forceDiscardOtherAccount: true,
+      });
+      if (result.status === 'authenticated') {
+        setAccountConflict(null);
+      }
+    } catch (err) {
+      setAccountConflict(null);
+      setSubmitError(
+        extractErrorMessage(err, 'Não foi possível entrar. Verifique suas credenciais.')
+      );
+    } finally {
+      setIsDiscardingConflict(false);
     }
   };
 
@@ -176,6 +221,47 @@ export function LoginScreen() {
           </View>
         </Card>
       </ScrollView>
+
+      <Modal
+        visible={accountConflict !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCancelConflict}
+      >
+        <View className="flex-1 items-center justify-center bg-text/50 px-5">
+          <Card className="w-full">
+            <Text className="text-lg font-bold text-text">
+              Dados de outra conta no aparelho
+            </Text>
+            <Text className="mt-2 text-sm leading-5 text-muted">
+              {accountConflict?.previousOwnerEmail
+                ? `Este aparelho possui dados locais da conta ${accountConflict.previousOwnerEmail}`
+                : 'Este aparelho possui dados locais de uma conta anterior ou não identificada'}
+              {accountConflict && accountConflict.pendingCount > 0
+                ? `, incluindo ${accountConflict.pendingCount} pedido(s) pendente(s) ou com falha.`
+                : '.'}
+              {'\n\n'}
+              Para proteger esses registros, eles não serão misturados com a nova conta.
+            </Text>
+
+            <View className="mt-5 gap-2.5">
+              <Button
+                variant="secondary"
+                title="Voltar para a conta anterior"
+                disabled={isDiscardingConflict}
+                onPress={handleCancelConflict}
+              />
+              <Button
+                variant="danger"
+                title="Descartar dados locais e entrar"
+                loading={isDiscardingConflict}
+                disabled={isDiscardingConflict}
+                onPress={handleConfirmDiscardAndLogin}
+              />
+            </View>
+          </Card>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }

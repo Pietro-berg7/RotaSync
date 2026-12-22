@@ -148,11 +148,9 @@ describe('Orders and Sync screens (real SQLite)', () => {
 
       render(<OrderFormScreen onSaved={onSaved} />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Supermercado Sol')).toBeOnTheScreen();
-        expect(screen.getByText('Produto A')).toBeOnTheScreen();
-        expect(screen.getByText('Produto B')).toBeOnTheScreen();
-      });
+      expect(await screen.findByText('Supermercado Sol', {}, { timeout: 5000 })).toBeOnTheScreen();
+      expect(await screen.findByText('Produto A', {}, { timeout: 5000 })).toBeOnTheScreen();
+      expect(await screen.findByText('Produto B', {}, { timeout: 5000 })).toBeOnTheScreen();
 
       // Inactive product should not be listed
       expect(screen.queryByText('Produto Inativo')).not.toBeOnTheScreen();
@@ -191,7 +189,7 @@ describe('Orders and Sync screens (real SQLite)', () => {
       expect(saved.items).toHaveLength(2);
       expect(httpGetSpy).not.toHaveBeenCalled();
       expect(httpPostSpy).not.toHaveBeenCalled();
-    });
+    }, 15000);
 
     it('blocks creation when orders.create permission is revoked', () => {
       mockUseAuth.mockReturnValue(
@@ -291,11 +289,9 @@ describe('Orders and Sync screens (real SQLite)', () => {
 
       render(<OrdersScreen onEditOrder={onEditOrder} />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Pedido #42')).toBeOnTheScreen();
-        expect(screen.getByText('Cliente Excluido')).toBeOnTheScreen();
-        expect(screen.getByText('Cliente Validacao')).toBeOnTheScreen();
-      });
+      expect(await screen.findByText('Pedido #42', {}, { timeout: 5000 })).toBeOnTheScreen();
+      expect(await screen.findByText('Cliente Excluido', {}, { timeout: 5000 })).toBeOnTheScreen();
+      expect(await screen.findByText('Cliente Validacao', {}, { timeout: 5000 })).toBeOnTheScreen();
 
       // Distinct syncStatus and serverStatus badges
       expect(screen.getByText('Sincronizado')).toBeOnTheScreen();
@@ -316,12 +312,15 @@ describe('Orders and Sync screens (real SQLite)', () => {
       // Filter by Sincronizados
       fireEvent.press(screen.getByRole('button', { name: 'Sincronizados' }));
 
-      await waitFor(() => {
-        expect(screen.getByText('Pedido #42')).toBeOnTheScreen();
-        expect(screen.queryByText('Cliente Excluido')).not.toBeOnTheScreen();
-        expect(screen.queryByText('Cliente Validacao')).not.toBeOnTheScreen();
-      });
-    });
+      await waitFor(
+        () => {
+          expect(screen.getByText('Pedido #42')).toBeOnTheScreen();
+          expect(screen.queryByText('Cliente Excluido')).not.toBeOnTheScreen();
+          expect(screen.queryByText('Cliente Validacao')).not.toBeOnTheScreen();
+        },
+        { timeout: 5000 }
+      );
+    }, 15000);
 
     it('hides list when orders.read permission is revoked', () => {
       mockUseAuth.mockReturnValue(

@@ -81,10 +81,13 @@ describe('Mobile screens', () => {
   describe('LoginScreen', () => {
     it('fills demo credentials without auto-submitting and submits when tapping Entrar', async () => {
       const loginMock = jest.fn(async () => ({
-        id: 'u-1',
-        name: 'Vendedor',
-        email: 'seller@rotasync.dev',
-        role: 'Seller' as const,
+        status: 'authenticated' as const,
+        user: {
+          id: 'u-1',
+          name: 'Vendedor',
+          email: 'seller@rotasync.dev',
+          role: 'Seller' as const,
+        },
       }));
       const clearExpiredMock = jest.fn();
 

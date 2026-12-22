@@ -25,15 +25,20 @@ import {
   type PermissionAction,
   type PermissionResource,
 } from './permissions';
+import { bumpSessionEpoch, getSessionEpoch } from './session-epoch';
 import { SessionService } from './session-service';
-import type { LogoutGuardResult, UserIdentity } from './types';
+import type { LoginResult, LogoutGuardResult, UserIdentity } from './types';
 
 export interface AuthContextValue {
   user: UserIdentity | null;
   isLoading: boolean;
   sessionExpiredMessage: string | null;
   clearSessionExpiredMessage: () => void;
-  login: (email: string, password: string) => Promise<UserIdentity>;
+  login: (
+    email: string,
+    password: string,
+    options?: { forceDiscardOtherAccount?: boolean }
+  ) => Promise<LoginResult>;
   logout: (options?: { forceDiscardPending?: boolean }) => Promise<LogoutGuardResult>;
   can: (resource: PermissionResource, action: PermissionAction) => boolean;
   refreshPermissions: () => Promise<void>;
@@ -110,10 +115,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     lastRefreshAtRef.current = now;
+    const epoch = getSessionEpoch();
     const promise = (async () => {
       try {
         const updatedUser = await sessionService.syncPermissionsFromServer();
-        if (updatedUser) {
+        if (updatedUser && getSessionEpoch() === epoch) {
           setUser(updatedUser);
         }
       } catch {
@@ -204,6 +210,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     configureHttpAuth({
       storage,
       onSessionExpired: () => {
+        bumpSessionEpoch();
         setUser(null);
         setSessionExpiredMessage(SESSION_EXPIRED_MESSAGE);
       },
@@ -263,15 +270,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [user, refreshPermissions]);
 
   const login = useCallback(
-    async (email: string, password: string): Promise<UserIdentity> => {
+    async (
+      email: string,
+      password: string,
+      options?: { forceDiscardOtherAccount?: boolean }
+    ): Promise<LoginResult> => {
       if (!sessionService) {
         throw new Error('Banco de dados local ainda não está pronto.');
       }
 
-      const authenticatedUser = await sessionService.login(email, password);
-      setSessionExpiredMessage(null);
-      setUser(authenticatedUser);
-      return authenticatedUser;
+      const result = await sessionService.login(email, password, options);
+      if (result.status === 'authenticated') {
+        setSessionExpiredMessage(null);
+        setUser(result.user);
+      }
+      return result;
     },
     [sessionService]
   );

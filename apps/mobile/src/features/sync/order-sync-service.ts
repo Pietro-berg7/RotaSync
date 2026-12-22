@@ -2,6 +2,7 @@ import axios from 'axios';
 
 import { ApiError, extractErrorMessage, isNetworkError } from '@/core/api/api-error';
 import type { ISqliteDatabase } from '@/core/database/types';
+import { getSessionEpoch } from '@/features/auth/session-epoch';
 import { OrderRepository } from '@/features/orders/order-repository';
 import {
   submitOrder,
@@ -22,6 +23,7 @@ export interface OrderSyncServiceOptions {
   db: ISqliteDatabase;
   submit?: (payload: SubmitOrderPayload) => Promise<SubmitOrderResult>;
   onForbidden?: () => Promise<void> | void;
+  getSessionEpoch?: () => number;
 }
 
 const ORDER_DELETED_MESSAGE =
@@ -75,14 +77,17 @@ export class OrderSyncService {
   private readonly orderRepository: OrderRepository;
   private readonly submit: (payload: SubmitOrderPayload) => Promise<SubmitOrderResult>;
   private readonly onForbidden?: () => Promise<void> | void;
+  private readonly getSessionEpoch: () => number;
 
   constructor(options: OrderSyncServiceOptions) {
     this.orderRepository = new OrderRepository(options.db);
     this.submit = options.submit ?? submitOrder;
     this.onForbidden = options.onForbidden;
+    this.getSessionEpoch = options.getSessionEpoch ?? getSessionEpoch;
   }
 
   async processPendingQueue(ownerUserId: string): Promise<OrderQueueSyncResult> {
+    const startEpoch = this.getSessionEpoch();
     const pendingOrders = await this.orderRepository.findPendingInOrder(ownerUserId);
 
     let syncedCount = 0;
@@ -91,6 +96,10 @@ export class OrderSyncService {
     let lastErrorMessage: string | null = null;
 
     for (const order of pendingOrders) {
+      if (this.getSessionEpoch() !== startEpoch) {
+        break;
+      }
+
       const payload: SubmitOrderPayload = {
         clientRequestId: order.clientRequestId,
         customerId: order.customerId,
@@ -104,6 +113,9 @@ export class OrderSyncService {
 
       try {
         const result = await this.submit(payload);
+        if (this.getSessionEpoch() !== startEpoch) {
+          break;
+        }
         if (result.status === 200 || result.status === 201) {
           await this.orderRepository.markAsSynced(order.id, result.order);
           syncedCount += 1;
@@ -115,6 +127,10 @@ export class OrderSyncService {
         lastErrorMessage = `Resposta inesperada do servidor (HTTP ${result.status}).`;
         break;
       } catch (error) {
+        if (this.getSessionEpoch() !== startEpoch) {
+          break;
+        }
+
         const status = extractHttpStatus(error);
         const code = extractErrorCode(error);
         const message = extractErrorMessage(error);

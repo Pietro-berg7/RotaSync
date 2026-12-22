@@ -1,5 +1,6 @@
 import { extractErrorMessage } from '@/core/api/api-error';
 import type { ISqliteDatabase } from '@/core/database/types';
+import { getSessionEpoch } from '@/features/auth/session-epoch';
 import { OrderRepository } from '@/features/orders/order-repository';
 
 import type { CatalogSyncService } from './catalog-sync-service';
@@ -29,6 +30,7 @@ export interface SyncEngineOptions {
   orderSyncService: OrderSyncService;
   orderStatusSyncService: OrderStatusSyncService;
   refreshPermissions?: () => Promise<void> | void;
+  getSessionEpoch?: () => number;
 }
 
 export class SyncEngine {
@@ -37,6 +39,7 @@ export class SyncEngine {
   private readonly orderSyncService: OrderSyncService;
   private readonly orderStatusSyncService: OrderStatusSyncService;
   private readonly refreshPermissions?: () => Promise<void> | void;
+  private readonly getSessionEpoch: () => number;
   private activeSync: Promise<SyncAllResult> | null = null;
 
   constructor(options: SyncEngineOptions) {
@@ -45,6 +48,7 @@ export class SyncEngine {
     this.orderSyncService = options.orderSyncService;
     this.orderStatusSyncService = options.orderStatusSyncService;
     this.refreshPermissions = options.refreshPermissions;
+    this.getSessionEpoch = options.getSessionEpoch ?? getSessionEpoch;
   }
 
   get isSyncing(): boolean {
@@ -75,6 +79,7 @@ export class SyncEngine {
   }
 
   private async executeSyncAll(options: SyncAllOptions): Promise<SyncAllResult> {
+    const startEpoch = this.getSessionEpoch();
     let queue: OrderQueueSyncResult | null = null;
     let catalog: CatalogSyncResult | null = null;
     let serverOrdersCount = 0;
@@ -84,6 +89,17 @@ export class SyncEngine {
     // Phase 1: Pending orders queue (strict FIFO)
     if (options.canCreateOrders) {
       queue = await this.orderSyncService.processPendingQueue(options.ownerUserId);
+
+      if (this.getSessionEpoch() !== startEpoch) {
+        return {
+          skippedOffline: false,
+          queue,
+          catalog: null,
+          serverOrdersCount: 0,
+          blockedByCreatePermission: false,
+          error: null,
+        };
+      }
 
       if (queue.stoppedBy === 'permission') {
         blockedByCreatePermission = true;
@@ -109,10 +125,31 @@ export class SyncEngine {
       }
     }
 
+    if (this.getSessionEpoch() !== startEpoch) {
+      return {
+        skippedOffline: false,
+        queue,
+        catalog: null,
+        serverOrdersCount: 0,
+        blockedByCreatePermission,
+        error: null,
+      };
+    }
+
     // Phase 2: Catalog snapshot (source of truth for products.stock_qty)
     try {
       catalog = await this.catalogSyncService.syncCatalog();
     } catch (catalogError) {
+      if (this.getSessionEpoch() !== startEpoch) {
+        return {
+          skippedOffline: false,
+          queue,
+          catalog: null,
+          serverOrdersCount: 0,
+          blockedByCreatePermission,
+          error: null,
+        };
+      }
       error = extractErrorMessage(catalogError);
       return {
         skippedOffline: false,
@@ -124,11 +161,32 @@ export class SyncEngine {
       };
     }
 
+    if (this.getSessionEpoch() !== startEpoch) {
+      return {
+        skippedOffline: false,
+        queue,
+        catalog: null,
+        serverOrdersCount: 0,
+        blockedByCreatePermission,
+        error: null,
+      };
+    }
+
     // Phase 3: Server orders commercial status sync
     if (options.canReadOrders) {
       try {
         serverOrdersCount = await this.orderStatusSyncService.syncServerOrders(options.ownerUserId);
       } catch (statusError) {
+        if (this.getSessionEpoch() !== startEpoch) {
+          return {
+            skippedOffline: false,
+            queue,
+            catalog,
+            serverOrdersCount: 0,
+            blockedByCreatePermission,
+            error: null,
+          };
+        }
         error = extractErrorMessage(statusError);
       }
     }
