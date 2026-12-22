@@ -15,6 +15,8 @@ Atue como responsável pelo planejamento técnico do RotaSync. Produza um plano 
 2. Modele a fila em tabela com gatilho, trava, ordem, resposta, estado persistido, continuidade e recuperação. Diferencie 200/201, perda de resposta, rede, 5xx, 401 após refresh e 4xx de validação. Inclua liberação da trava e reenvio após edição. Valide idempotência contra a API real.
 3. Separe syncStatus de serverStatus. Descreva a atualização pós-lote pelo snapshot e pela listagem paginada do vendedor. Cubra sincronização antes de sair, falha nessa tentativa, descarte explícito e preservação das pendências na reautenticação sem enviá-las por outra conta.
 
+4. Leia `docs/specs/07b-permissoes-vendedor.md`. Planeje a reação a permissões revogadas, 403 durante envio, retomada da fila e 409 de chave excluída.
+
 ## Estrutura obrigatória do plan.md
 
 1. **Objetivo e escopo** — identifique a etapa, os documentos de origem, o resultado observável e o que fica de fora.

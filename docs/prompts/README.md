@@ -15,7 +15,8 @@
 | [05 — Base web, login e cadastros](05-web-catalogo.md) | [Spec 05](../specs/05-web-catalogo.md) | `docs/plans/05-web-catalogo/plan.md` |
 | [06 — Pedidos e dashboard na web](06-web-pedidos.md) | [Spec 06](../specs/06-web-pedidos.md) | `docs/plans/06-web-pedidos/plan.md` |
 | [07 — Login e catálogo offline no app](07-mobile-catalogo.md) | [Spec 07](../specs/07-mobile-catalogo.md) | `docs/plans/07-mobile-catalogo/plan.md` |
+| [07b — Permissões por vendedor](07b-permissoes-vendedor.md) | [Spec 07b](../specs/07b-permissoes-vendedor.md) | `docs/plans/07b-permissoes-vendedor/plan.md` |
 | [08 — Pedidos offline e sincronização](08-mobile-pedidos.md) | [Spec 08](../specs/08-mobile-pedidos.md) | `docs/plans/08-mobile-pedidos/plan.md` |
 | [09 — CI, validação e apresentação](09-finalizacao.md) | [Spec 09](../specs/09-finalizacao.md) | `docs/plans/09-finalizacao/plan.md` |
 
-A [referência comum](../specs/referencia.md) é usada pelos nove prompts. Cada plano tem seu próprio diretório para preservar o histórico das etapas.
+A [referência comum](../specs/referencia.md) é usada por todos os prompts. Cada plano tem seu próprio diretório para preservar o histórico das etapas.

@@ -60,27 +60,31 @@ Estoque insuficiente ou qualquer outra transição retorna 409. Uma falha deve p
 
 ## Contrato da API
 
+A partir da [etapa 07b](07b-permissoes-vendedor.md), as permissões individuais substituem as regras por papel abaixo para os três CRUDs. A etapa também define PUT e DELETE de pedidos, a matriz no cadastro de vendedores e a filtragem do snapshot. As ações administrativas permanecem restritas.
+
 Prefixo /api. Listas paginadas usam page (começa em 1) e pageSize (máximo 100) e retornam { items, page, pageSize, totalCount }.
 
 | Método e rota | Papel | Descrição |
 | --- | --- | --- |
-| POST /auth/login | público | { email, password } retorna { accessToken, refreshToken, expiresIn, user } |
+| POST /auth/login | público | { email, password } retorna { accessToken, refreshToken, expiresIn, user } (com `permissions`) |
 | POST /auth/refresh | público | { refreshToken } retorna novo par de tokens (rotação) |
 | POST /auth/logout | público (token no corpo) | { refreshToken } revoga o token, mesmo se o access token já tiver expirado |
-| GET /auth/me | autenticado | dados do usuário |
-| GET /sellers, /sellers/{id} | Admin | lista vendedores com search e onlyActive; detalhe |
-| POST /sellers | Admin | criar vendedor (`name`, `email`, `password`) |
-| PUT, DELETE /sellers/{id} | Admin | editar vendedor (senha opcional; revoga refresh tokens ao desativar) e excluir (soft) |
-| GET /customers, /customers/{id} | Admin, Seller | lista com search e detalhe |
-| POST /customers | Admin | criar cliente |
-| PUT, DELETE /customers/{id} | Admin | editar e excluir (soft) cliente |
-| GET /products, /products/{id} | Admin, Seller | lista com search e onlyActive |
-| POST /products | Admin | criar produto |
-| PUT, DELETE /products/{id} | Admin | editar (sem alterar StockQty; exige `version`) e excluir (soft) produto |
+| GET /auth/me | autenticado | dados do usuário (com `permissions` atuais persistidas) |
+| GET /sellers, /sellers/{id} | Admin | lista vendedores com search e onlyActive; detalhe (inclui `permissions`) |
+| POST /sellers | Admin | criar vendedor (`name`, `email`, `password`; inicia com permissões padrão) |
+| PUT, DELETE /sellers/{id} | Admin | editar vendedor (senha e `permissions` opcionais; omissão preserva matriz; chaves desconhecidas retornam 400) e excluir (soft) |
+| GET /customers, /customers/{id} | Perm `customers.read` | lista com search e detalhe |
+| POST /customers | Perm `customers.create` | criar cliente |
+| PUT, DELETE /customers/{id} | Perm `customers.update`/`delete` | editar e excluir (soft) cliente |
+| GET /products, /products/{id} | Perm `products.read` | lista com search e onlyActive |
+| POST /products | Perm `products.create` | criar produto (se `Seller`, saldo inicial sempre `0`) |
+| PUT, DELETE /products/{id} | Perm `products.update`/`delete` | editar (sem alterar StockQty; exige `version`) e excluir (soft) produto |
 | POST /products/{id}/stock-adjustments | Admin | { delta, reason, version }; resultado não pode ficar negativo |
-| GET /sync/snapshot | Admin, Seller | { customers, products, serverTime } completo (clientes não excluídos e produtos ativos) |
-| POST /orders | Seller, Admin | cria pedido; idempotente por `(SellerId, ClientRequestId)` |
-| GET /orders, /orders/{id} | Admin, Seller | Seller vê só os próprios (403 em pedido alheio); filtros status, from, to, sellerId |
+| GET /sync/snapshot | autenticado | { customers, products, serverTime } filtrado pelas permissões de `read` (listas vazias se revogadas) |
+| POST /orders | Perm `orders.create` | cria pedido; idempotente por `(SellerId, ClientRequestId)`; `409 ORDER_DELETED` se chave excluída pelo mesmo vendedor |
+| PUT /orders/{id} | Perm `orders.update` | edita pedido próprio `Pending` com `{ customerId, items, notes?, version }`; recalcula totais e incrementa `xmin` |
+| DELETE /orders/{id}?version={uint} | Perm `orders.delete` | exclui logicamente pedido próprio `Pending` (sem cancelar nem alterar estoque); preserva chave de idempotência |
+| GET /orders, /orders/{id} | Perm `orders.read` | Seller vê só os próprios (403 em pedido alheio); filtros status, from, to, sellerId |
 | POST /orders/{id}/approve, /invoice, /cancel | Admin | transições de status (aceitam `{ version }` para concorrência otimista) |
 | GET /dashboard/summary | Admin | from, to (YYYY-MM-DD inclusivos sobre `Order.CreatedAt` em UTC); retorna `{ totalSales, orderCount, averageTicket, topProducts, salesByDay }` |
 

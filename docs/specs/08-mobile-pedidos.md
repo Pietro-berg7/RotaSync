@@ -16,6 +16,8 @@ Criação idempotente da etapa 4 e SQLite, sessão e NetInfo da etapa 7 funciona
 4. Tela Meus pedidos com filtro por status e badge de sincronização; pedido `failed` pode ser editado e reenviado. Ao tentar fazer logout com pedidos `pending` ou `failed`, exibir alerta oferecendo sincronizar antes de sair ou descartar.
 5. Depois de enviar, baixar o snapshot de novo para atualizar o estoque exibido e consultar `GET /api/orders` do vendedor para atualizar o status comercial dos pedidos já sincronizados no SQLite.
 
+6. Aplicar as [permissões da etapa 07b](07b-permissoes-vendedor.md) na consulta e criação. Em 403 por revogação, atualizar a sessão, preservar a fila e interromper os envios até recuperar a permissão. Reenvio de chave excluída (409) exige aviso e interrupção das tentativas daquele pedido.
+
 ## Critérios de aceite
 
 Testar a fila e os cálculos com Jest. Validar idempotência com a API real simulando perda da resposta após a gravação.
@@ -26,8 +28,9 @@ Testar a fila e os cálculos com Jest. Validar idempotência com a API real simu
 - [ ] Um erro 4xx de validação registra a mensagem em failed e deixa a fila avançar. Corrigir e reenviar permite concluir o pedido.
 - [ ] Após perda da resposta, repetir a mesma chave recupera o número original e a API mantém apenas um pedido.
 - [ ] Meus pedidos filtra e exibe os estados de envio e o status comercial atualizado após sincronização. Após o lote, o snapshot atualiza o catálogo sem baixar saldo por conta própria.
+- [ ] Revogar criação com um pedido offline bloqueia o envio, preserva os dados e permite retomar com o mesmo UUID após nova concessão. Testar também revogação de consulta.
 - [ ] Tentar sair com pedidos pending ou failed exibe alerta permitindo sincronizar antes ou descartar explicitamente.
 
-Anterior · [07 · Login e catálogo offline no app](07-mobile-catalogo.md)
+Anterior · [07b · Permissões por vendedor](07b-permissoes-vendedor.md)
 
 Próxima etapa · [09 · CI, validação e apresentação](09-finalizacao.md)

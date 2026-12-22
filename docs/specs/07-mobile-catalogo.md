@@ -28,4 +28,4 @@ Usar Jest para banco, serviço de sessão e telas. Conferir o modo avião em emu
 
 Anterior · [06 · Pedidos e dashboard na web](06-web-pedidos.md)
 
-Próxima etapa · [08 · Pedidos offline e sincronização](08-mobile-pedidos.md)
+Próxima etapa · [07b · Permissões por vendedor](07b-permissoes-vendedor.md)

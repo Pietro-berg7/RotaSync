@@ -4,7 +4,7 @@ Projeto de portfólio de força de vendas com API, painel administrativo web e a
 
 ## Como usar as specs
 
-Para planejar cada etapa antes da implementação, use o [índice dos nove prompts](prompts/README.md). Cada prompt gera um `plan.md` próprio em `docs/plans/<etapa>/`.
+Para planejar cada etapa antes da implementação, use o [índice dos prompts](prompts/README.md). Cada prompt gera um `plan.md` próprio em `docs/plans/<etapa>/`.
 
 Leia a [referência comum](specs/referencia.md) e a spec da etapa. Execute as entregas na ordem indicada e marque os critérios de aceite após os testes. Se algum teste falhar, corrija antes de avançar. Registre cada entrega em um commit pequeno no padrão Conventional Commits.
 
@@ -17,6 +17,7 @@ Leia a [referência comum](specs/referencia.md) e a spec da etapa. Execute as en
 | [05 · Base web, login e cadastros](specs/05-web-catalogo.md) | Permitir que o administrador mantenha clientes e produtos e que o vendedor consulte o catálogo. |
 | [06 · Pedidos e dashboard na web](specs/06-web-pedidos.md) | Permitir acompanhar pedidos, executar transições e conferir o impacto nas vendas. |
 | [07 · Login e catálogo offline no app](specs/07-mobile-catalogo.md) | Consultar clientes e produtos sem rede depois da primeira sincronização. |
+| [07b · Permissões por vendedor e pedidos na web](specs/07b-permissoes-vendedor.md) | Criar pedidos na web e configurar por vendedor as ações de pedidos, produtos e clientes. |
 | [08 · Pedidos offline e sincronização](specs/08-mobile-pedidos.md) | Salvar pedidos sem conexão e enviá-los em ordem, inclusive após uma interrupção. |
 | [09 · CI, validação e apresentação](specs/09-finalizacao.md) | Entregar um projeto reproduzível e demonstrável, com testes e documentação de portfólio. |
 
@@ -27,7 +28,7 @@ Leia a [referência comum](specs/referencia.md) e a spec da etapa. Execute as en
 - O roteiro manual entre app e web complementa os testes automatizados da web.
 - **Rotas de escrita do catálogo (Etapa 3)**: `POST` permanece na coleção (`/customers`, `/products`); `PUT` e `DELETE` operam sobre `/customers/{id}` e `/products/{id}`. `PUT /products/{id}` não altera `StockQty` (alterações de saldo ocorrem via `stock-adjustments` ou ciclo do pedido).
 - **Disponibilidade de cliente (Etapa 4)**: `Customer` não possui `IsActive`; considera-se disponível todo cliente existente e não excluído (`!IsDeleted`).
-- **Criação de pedidos**: ocorre no aplicativo móvel (offline-first). A API aceita `POST /api/orders` para `Seller` e `Admin`, enquanto o painel web foca em acompanhamento, transições de status, ajuste de estoque e dashboard.
+- **Criação de pedidos** — A partir da etapa 07b, o vendedor pode criar pedidos na web por padrão. A etapa 08 acrescenta criação offline no app com as mesmas permissões.
 - **Logout com pendências no app (Etapas 7 e 8)**: ao sair com pedidos `pending` ou `failed` no SQLite, o app avisa o vendedor e oferece sincronizar antes de sair ou descartar explicitamente antes de limpar o banco local.
 
 Os requisitos de arquitetura, modelo de dados, rotas, paleta e limites de escopo estão na [referência comum](specs/referencia.md).
