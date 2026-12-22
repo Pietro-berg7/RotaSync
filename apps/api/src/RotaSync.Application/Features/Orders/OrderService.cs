@@ -23,7 +23,8 @@ public sealed class OrderService(
     StockDomainService stockDomainService,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
-    IValidator<CreateOrderRequest> createValidator) : IOrderService
+    IValidator<CreateOrderRequest> createValidator,
+    IValidator<UpdateOrderRequest> updateValidator) : IOrderService
 {
     private const string SellerRole = "Seller";
 
@@ -34,9 +35,19 @@ public sealed class OrderService(
         var sellerId = currentUser.UserId
             ?? throw new UnauthorizedException("Authenticated user is required.");
 
-        var existing = await orderRepository.GetBySellerAndClientRequestIdAsync(sellerId, request.ClientRequestId, ct);
+        var existing = await orderRepository.GetBySellerAndClientRequestIdIncludingDeletedAsync(
+            sellerId,
+            request.ClientRequestId,
+            ct);
         if (existing is not null)
         {
+            if (existing.IsDeleted)
+            {
+                throw new ConflictException(
+                    "This order request was previously deleted and cannot be recreated.",
+                    ConflictCodes.OrderDeleted);
+            }
+
             var existingDto = await MapToDtoAsync(existing, ct);
             return new CreateOrderResult(existingDto, IsCreated: false);
         }
@@ -84,13 +95,20 @@ public sealed class OrderService(
         }
         catch (ConflictException)
         {
-            var raceExisting = await orderRepository.GetBySellerAndClientRequestIdAsync(
+            var raceExisting = await orderRepository.GetBySellerAndClientRequestIdIncludingDeletedAsync(
                 sellerId,
                 request.ClientRequestId,
                 ct);
 
             if (raceExisting is not null)
             {
+                if (raceExisting.IsDeleted)
+                {
+                    throw new ConflictException(
+                        "This order request was previously deleted and cannot be recreated.",
+                        ConflictCodes.OrderDeleted);
+                }
+
                 var raceDto = await MapToDtoAsync(raceExisting, ct);
                 return new CreateOrderResult(raceDto, IsCreated: false);
             }
@@ -174,6 +192,150 @@ public sealed class OrderService(
         }
 
         return await MapToDtoAsync(order, ct);
+    }
+
+    public async Task<OrderDto> UpdateAsync(Guid id, UpdateOrderRequest request, CancellationToken ct = default)
+    {
+        await updateValidator.ValidateAndThrowAsync(request, ct);
+
+        return await unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            var order = await orderRepository.GetByIdAsync(id, includeItems: true, token)
+                ?? throw new NotFoundException($"Order '{id}' was not found.");
+
+            if (IsSeller() && order.SellerId != currentUser.UserId)
+            {
+                throw new ForbiddenException("You do not have permission to update this order.");
+            }
+
+            if (order.Status != OrderStatus.Pending)
+            {
+                throw new ConflictException(
+                    $"Order cannot be updated from status '{order.Status}'.",
+                    ConflictCodes.InvalidOrderTransition);
+            }
+
+            if (order.Version != request.Version)
+            {
+                throw new ConflictException(
+                    "The order was modified by another user. Please refresh and try again.",
+                    ConflictCodes.VersionConflict);
+            }
+
+            var customer = await customerRepository.GetByIdAsync(request.CustomerId, token)
+                ?? throw new DomainException($"Customer '{request.CustomerId}' was not found or is unavailable.");
+
+            var productsById = new Dictionary<Guid, Product>(request.Items.Count);
+            var newItems = new List<(Guid ProductId, int Quantity, decimal UnitPrice)>(request.Items.Count);
+            foreach (var item in request.Items)
+            {
+                var product = await productRepository.GetByIdAsync(item.ProductId, token);
+                if (product is null || !product.IsActive)
+                {
+                    throw new DomainException($"Product '{item.ProductId}' was not found or is inactive.");
+                }
+
+                productsById[product.Id] = product;
+                newItems.Add((product.Id, item.Quantity, product.Price));
+            }
+
+            var beforeJson = JsonSerializer.Serialize(new
+            {
+                customerId = order.CustomerId,
+                notes = order.Notes,
+                total = order.Total,
+                version = order.Version,
+                items = order.Items.Select(i => new { productId = i.ProductId, quantity = i.Quantity, unitPrice = i.UnitPrice }).ToList()
+            });
+
+            var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            orderRepository.RemoveItems(order.Items.ToList());
+            orderRepository.SetExpectedVersion(order, request.Version);
+            order.UpdatePending(customer.Id, request.Notes, newItems, nowUtc);
+
+            var afterJson = JsonSerializer.Serialize(new
+            {
+                customerId = order.CustomerId,
+                notes = order.Notes,
+                total = order.Total,
+                items = order.Items.Select(i => new { productId = i.ProductId, quantity = i.Quantity, unitPrice = i.UnitPrice }).ToList()
+            });
+
+            var auditLog = AuditLog.Create(
+                currentUser.UserId ?? Guid.Empty,
+                "Order",
+                order.Id,
+                "OrderUpdated",
+                beforeJson,
+                afterJson,
+                nowUtc);
+
+            await auditLogRepository.AddAsync(auditLog, token);
+            await unitOfWork.SaveChangesAsync(token);
+
+            var productsCache = productsById.ToDictionary(kvp => kvp.Key, kvp => (Product?)kvp.Value);
+            return await MapToDtoAsync(order, token, productsCache: productsCache);
+        }, ct);
+    }
+
+    public async Task DeleteAsync(Guid id, uint version, CancellationToken ct = default)
+    {
+        await unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            var order = await orderRepository.GetByIdAsync(id, includeItems: false, token)
+                ?? throw new NotFoundException($"Order '{id}' was not found.");
+
+            if (IsSeller() && order.SellerId != currentUser.UserId)
+            {
+                throw new ForbiddenException("You do not have permission to delete this order.");
+            }
+
+            if (order.Status != OrderStatus.Pending)
+            {
+                throw new ConflictException(
+                    $"Order cannot be deleted from status '{order.Status}'.",
+                    ConflictCodes.InvalidOrderTransition);
+            }
+
+            if (order.Version != version)
+            {
+                throw new ConflictException(
+                    "The order was modified by another user. Please refresh and try again.",
+                    ConflictCodes.VersionConflict);
+            }
+
+            var beforeJson = JsonSerializer.Serialize(new
+            {
+                status = order.Status.ToString(),
+                total = order.Total,
+                version = order.Version,
+                isDeleted = order.IsDeleted
+            });
+
+            var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+            orderRepository.SetExpectedVersion(order, version);
+            order.MarkAsDeleted(nowUtc);
+
+            var afterJson = JsonSerializer.Serialize(new
+            {
+                status = order.Status.ToString(),
+                total = order.Total,
+                isDeleted = order.IsDeleted
+            });
+
+            var auditLog = AuditLog.Create(
+                currentUser.UserId ?? Guid.Empty,
+                "Order",
+                order.Id,
+                "OrderDeleted",
+                beforeJson,
+                afterJson,
+                nowUtc);
+
+            await auditLogRepository.AddAsync(auditLog, token);
+            await unitOfWork.SaveChangesAsync(token);
+            return true;
+        }, ct);
     }
 
     public Task<OrderDto> ApproveAsync(Guid id, OrderTransitionRequest request, CancellationToken ct = default) =>

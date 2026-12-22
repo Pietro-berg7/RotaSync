@@ -31,6 +31,7 @@ public class OrderValidatorAndServiceTests
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly MutableTimeProvider _timeProvider = new(new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero));
     private readonly CreateOrderRequestValidator _createValidator = new();
+    private readonly UpdateOrderRequestValidator _updateValidator = new();
     private readonly StockDomainService _stockDomainService = new();
     private readonly OrderService _sut;
     private readonly Guid _sellerId = Guid.NewGuid();
@@ -48,6 +49,10 @@ public class OrderValidatorAndServiceTests
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<OrderDto>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<OrderDto>> op, CancellationToken ct) => op(ct));
 
+        _unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> op, CancellationToken ct) => op(ct));
+
         _sut = new OrderService(
             _orderRepository.Object,
             _customerRepository.Object,
@@ -58,7 +63,8 @@ public class OrderValidatorAndServiceTests
             _stockDomainService,
             _currentUser.Object,
             _timeProvider,
-            _createValidator);
+            _createValidator,
+            _updateValidator);
     }
 
     [Fact]
@@ -88,7 +94,7 @@ public class OrderValidatorAndServiceTests
         _currentUser.SetupGet(u => u.UserId).Returns(seller.Id);
 
         _orderRepository
-            .Setup(r => r.GetBySellerAndClientRequestIdAsync(seller.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetBySellerAndClientRequestIdIncludingDeletedAsync(seller.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Order?)null);
         _customerRepository.Setup(r => r.GetByIdAsync(customer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(customer);
         _productRepository.Setup(r => r.GetByIdAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(product);
@@ -119,7 +125,7 @@ public class OrderValidatorAndServiceTests
         existing.AssignNumber(1005);
 
         _orderRepository
-            .Setup(r => r.GetBySellerAndClientRequestIdAsync(_sellerId, clientRequestId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetBySellerAndClientRequestIdIncludingDeletedAsync(_sellerId, clientRequestId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existing);
 
         var result = await _sut.CreateAsync(new CreateOrderRequest(
@@ -144,7 +150,7 @@ public class OrderValidatorAndServiceTests
         winner.AssignNumber(1009);
 
         _orderRepository
-            .SetupSequence(r => r.GetBySellerAndClientRequestIdAsync(_sellerId, clientRequestId, It.IsAny<CancellationToken>()))
+            .SetupSequence(r => r.GetBySellerAndClientRequestIdIncludingDeletedAsync(_sellerId, clientRequestId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Order?)null)
             .ReturnsAsync(winner);
         _customerRepository.Setup(r => r.GetByIdAsync(customer.Id, It.IsAny<CancellationToken>())).ReturnsAsync(customer);

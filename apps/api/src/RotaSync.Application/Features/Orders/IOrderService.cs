@@ -16,6 +16,8 @@ public interface IOrderService
         int pageSize,
         CancellationToken ct = default);
     Task<OrderDto> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<OrderDto> UpdateAsync(Guid id, UpdateOrderRequest request, CancellationToken ct = default);
+    Task DeleteAsync(Guid id, uint version, CancellationToken ct = default);
     Task<OrderDto> ApproveAsync(Guid id, OrderTransitionRequest request, CancellationToken ct = default);
     Task<OrderDto> InvoiceAsync(Guid id, OrderTransitionRequest request, CancellationToken ct = default);
     Task<OrderDto> CancelAsync(Guid id, OrderTransitionRequest request, CancellationToken ct = default);

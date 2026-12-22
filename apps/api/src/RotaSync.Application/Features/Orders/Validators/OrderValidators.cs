@@ -40,3 +40,26 @@ public sealed class CreateOrderRequestValidator : AbstractValidator<CreateOrderR
             .WithMessage("Order cannot contain duplicate products.");
     }
 }
+
+public sealed class UpdateOrderRequestValidator : AbstractValidator<UpdateOrderRequest>
+{
+    public UpdateOrderRequestValidator()
+    {
+        RuleFor(x => x.CustomerId)
+            .NotEmpty();
+
+        RuleFor(x => x.Notes)
+            .MaximumLength(500);
+
+        RuleFor(x => x.Items)
+            .NotEmpty()
+            .WithMessage("Order must contain at least one item.");
+
+        RuleForEach(x => x.Items)
+            .SetValidator(new CreateOrderItemRequestValidator());
+
+        RuleFor(x => x.Items)
+            .Must(items => items is null || items.Select(i => i.ProductId).Distinct().Count() == items.Count)
+            .WithMessage("Order cannot contain duplicate products.");
+    }
+}

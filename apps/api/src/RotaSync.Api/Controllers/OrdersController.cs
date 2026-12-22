@@ -4,6 +4,7 @@ using RotaSync.Api.Authorization;
 using RotaSync.Application.Common.Models;
 using RotaSync.Application.Features.Orders;
 using RotaSync.Application.Features.Orders.DTOs;
+using RotaSync.Domain.Common.Exceptions;
 using RotaSync.Domain.Orders.Enums;
 
 namespace RotaSync.Api.Controllers;
@@ -20,7 +21,7 @@ public sealed class OrdersController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.SellerOrAdmin)]
+    [Authorize(Policy = PermissionPolicies.OrdersCreate)]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -40,7 +41,7 @@ public sealed class OrdersController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.SellerOrAdmin)]
+    [Authorize(Policy = PermissionPolicies.OrdersRead)]
     [ProducesResponseType(typeof(PagedResult<OrderDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -58,7 +59,7 @@ public sealed class OrdersController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.SellerOrAdmin)]
+    [Authorize(Policy = PermissionPolicies.OrdersRead)]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -69,6 +70,45 @@ public sealed class OrdersController : ControllerBase
     {
         var order = await _orderService.GetByIdAsync(id, cancellationToken);
         return Ok(order);
+    }
+
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = PermissionPolicies.OrdersUpdate)]
+    [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OrderDto>> Update(
+        Guid id,
+        [FromBody] UpdateOrderRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await _orderService.UpdateAsync(id, request, cancellationToken);
+        return Ok(order);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PermissionPolicies.OrdersDelete)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete(
+        Guid id,
+        [FromQuery] uint? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!version.HasValue)
+        {
+            throw new DomainException("Query parameter 'version' is required.");
+        }
+
+        await _orderService.DeleteAsync(id, version.Value, cancellationToken);
+        return NoContent();
     }
 
     [HttpPost("{id:guid}/approve")]

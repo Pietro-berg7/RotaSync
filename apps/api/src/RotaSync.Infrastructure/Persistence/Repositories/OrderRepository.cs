@@ -38,6 +38,19 @@ public sealed class OrderRepository : IOrderRepository
                 ct);
     }
 
+    public Task<Order?> GetBySellerAndClientRequestIdIncludingDeletedAsync(
+        Guid sellerId,
+        Guid clientRequestId,
+        CancellationToken ct = default)
+    {
+        return _dbContext.Orders
+            .IgnoreQueryFilters()
+            .Include(order => order.Items)
+            .FirstOrDefaultAsync(
+                order => order.SellerId == sellerId && order.ClientRequestId == clientRequestId,
+                ct);
+    }
+
     public async Task<(IReadOnlyList<Order> Items, int TotalCount)> GetPagedAsync(
         OrderStatus? status,
         DateTime? fromUtc,
@@ -87,6 +100,16 @@ public sealed class OrderRepository : IOrderRepository
     public async Task AddAsync(Order order, CancellationToken ct = default)
     {
         await _dbContext.Orders.AddAsync(order, ct);
+    }
+
+    public void RemoveItems(IEnumerable<OrderItem> items)
+    {
+        _dbContext.OrderItems.RemoveRange(items);
+    }
+
+    public void SetExpectedVersion(Order order, uint expectedVersion)
+    {
+        _dbContext.Entry(order).Property(o => o.Version).OriginalValue = expectedVersion;
     }
 
     public Task<int> NextOrderNumberAsync(CancellationToken ct = default)

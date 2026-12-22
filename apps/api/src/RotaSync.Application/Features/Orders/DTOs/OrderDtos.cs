@@ -11,6 +11,12 @@ public sealed record CreateOrderRequest(
     string? Notes,
     IReadOnlyList<CreateOrderItemRequest> Items);
 
+public sealed record UpdateOrderRequest(
+    Guid CustomerId,
+    uint Version,
+    IReadOnlyList<CreateOrderItemRequest> Items,
+    string? Notes = null);
+
 public sealed record OrderTransitionRequest(
     uint? Version = null);
 
