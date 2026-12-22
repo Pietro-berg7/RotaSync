@@ -6,6 +6,7 @@ import { DashboardPage } from '../features/dashboard/dashboard-page';
 import { OrderDetailsPage } from '../features/orders/order-details-page';
 import { OrdersPage } from '../features/orders/orders-page';
 import { ProductsPage } from '../features/products/products-page';
+import { SellersPage } from '../features/sellers/sellers-page';
 import { AdminGuard, AuthGuard, GuestGuard } from './guards';
 import { AppLayout } from './layout';
 
@@ -58,6 +59,14 @@ export const router = createBrowserRouter([
           {
             path: 'products',
             element: <ProductsPage />,
+          },
+          {
+            path: 'sellers',
+            element: (
+              <AdminGuard>
+                <SellersPage />
+              </AdminGuard>
+            ),
           },
         ],
       },

@@ -18,6 +18,7 @@ import {
 import { parseApiError } from '../../shared/api/api-error';
 import { formatCurrencyBRL, formatDateTimeBR } from '../../shared/utils/format';
 import { useAuth } from '../auth/auth-store';
+import { listSellers } from '../sellers/sellers-api';
 import { listOrders } from './orders-api';
 import {
   getOrderStatusBadgeVariant,
@@ -78,21 +79,15 @@ export function OrdersPage() {
   });
 
   const sellerOptionsQuery = useQuery({
-    queryKey: ['orders', 'seller-options'],
-    queryFn: () => listOrders({ page: 1, pageSize: 100 }),
+    queryKey: ['sellers', 'options'],
+    queryFn: () => listSellers({ page: 1, pageSize: 100 }),
     enabled: isAdmin,
   });
 
   const sellerOptions = useMemo<SellerOption[]>(() => {
     const items = sellerOptionsQuery.data?.items ?? [];
-    const sellersById = new Map<string, string>();
-    for (const order of items) {
-      if (order.sellerId && !sellersById.has(order.sellerId)) {
-        sellersById.set(order.sellerId, order.sellerName);
-      }
-    }
-    return Array.from(sellersById.entries())
-      .map(([id, name]) => ({ id, name }))
+    return items
+      .map((seller) => ({ id: seller.id, name: seller.name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }, [sellerOptionsQuery.data]);
 

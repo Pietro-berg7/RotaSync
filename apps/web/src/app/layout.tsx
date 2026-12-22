@@ -8,6 +8,7 @@ import {
   Package,
   Route,
   Sun,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -56,6 +57,12 @@ const navItems = [
     label: 'Produtos',
     icon: Package,
     adminOnly: false,
+  },
+  {
+    to: '/sellers',
+    label: 'Vendedores',
+    icon: UserCog,
+    adminOnly: true,
   },
 ] as const;
 

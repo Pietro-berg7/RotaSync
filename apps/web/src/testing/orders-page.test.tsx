@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ordersApi from '../features/orders/orders-api';
 import { OrdersPage } from '../features/orders/orders-page';
 import type { OrderDto } from '../features/orders/types';
+import * as sellersApi from '../features/sellers/sellers-api';
+import type { SellerDto } from '../features/sellers/types';
 
 const mockUseAuth = vi.fn();
 
@@ -30,6 +32,18 @@ function makeOrder(overrides: Partial<OrderDto> = {}): OrderDto {
     createdAt: '2026-12-20T10:05:00Z',
     version: 1,
     items: [],
+    ...overrides,
+  };
+}
+
+function makeSeller(overrides: Partial<SellerDto> = {}): SellerDto {
+  return {
+    id: 'sel-1',
+    name: 'Ana Silva',
+    email: 'ana@rotasync.dev',
+    isActive: true,
+    createdAt: '2026-12-20T10:00:00Z',
+    updatedAt: null,
     ...overrides,
   };
 }
@@ -61,6 +75,7 @@ describe('OrdersPage filters, pagination, and role gating', () => {
       totalCount: 1,
       totalPages: 1,
     });
+    const listSellersSpy = vi.spyOn(sellersApi, 'listSellers');
 
     renderOrdersPage();
 
@@ -79,32 +94,27 @@ describe('OrdersPage filters, pagination, and role gating', () => {
       page: 1,
       pageSize: 10,
     });
+    expect(listSellersSpy).not.toHaveBeenCalled();
   });
 
-  it('shows seller filter for Admin populated from pageSize 100 query', async () => {
+  it('shows seller filter for Admin populated from listSellers pageSize 100', async () => {
     mockUseAuth.mockReturnValue({ isAdmin: true });
-    const listSpy = vi.spyOn(ordersApi, 'listOrders').mockImplementation(async (params) => {
-      if (params?.pageSize === 100) {
-        return {
-          items: [
-            makeOrder({ id: 'o1', sellerId: 'sel-2', sellerName: 'Carlos Souza' }),
-            makeOrder({ id: 'o2', sellerId: 'sel-1', sellerName: 'Ana Silva' }),
-            makeOrder({ id: 'o3', sellerId: 'sel-2', sellerName: 'Carlos Souza' }),
-          ],
-          page: 1,
-          pageSize: 100,
-          totalCount: 3,
-          totalPages: 1,
-        };
-      }
-
-      return {
-        items: [makeOrder()],
-        page: params?.page ?? 1,
-        pageSize: params?.pageSize ?? 10,
-        totalCount: 1,
-        totalPages: 1,
-      };
+    vi.spyOn(ordersApi, 'listOrders').mockResolvedValue({
+      items: [makeOrder()],
+      page: 1,
+      pageSize: 10,
+      totalCount: 1,
+      totalPages: 1,
+    });
+    const listSellersSpy = vi.spyOn(sellersApi, 'listSellers').mockResolvedValue({
+      items: [
+        makeSeller({ id: 'sel-2', name: 'Carlos Souza', email: 'carlos@rotasync.dev' }),
+        makeSeller({ id: 'sel-1', name: 'Ana Silva', email: 'ana@rotasync.dev' }),
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 2,
+      totalPages: 1,
     });
 
     renderOrdersPage();
@@ -116,34 +126,29 @@ describe('OrdersPage filters, pagination, and role gating', () => {
     });
 
     expect(sellerSelect).toBeInTheDocument();
-    expect(listSpy).toHaveBeenCalledWith({ page: 1, pageSize: 100 });
+    expect(listSellersSpy).toHaveBeenCalledWith({ page: 1, pageSize: 100 });
   });
 
   it('passes filters and pagination params and resets page to 1 when filters change', async () => {
     const user = userEvent.setup();
     mockUseAuth.mockReturnValue({ isAdmin: true });
 
-    const listSpy = vi.spyOn(ordersApi, 'listOrders').mockImplementation(async (params) => {
-      if (params?.pageSize === 100) {
-        return {
-          items: [
-            makeOrder({ id: 'o1', sellerId: 'sel-1', sellerName: 'Ana Silva' }),
-            makeOrder({ id: 'o2', sellerId: 'sel-2', sellerName: 'Bruno Lima' }),
-          ],
-          page: 1,
-          pageSize: 100,
-          totalCount: 2,
-          totalPages: 1,
-        };
-      }
-
-      return {
-        items: [makeOrder()],
-        page: params?.page ?? 1,
-        pageSize: params?.pageSize ?? 10,
-        totalCount: 25,
-        totalPages: 3,
-      };
+    const listSpy = vi.spyOn(ordersApi, 'listOrders').mockImplementation(async (params) => ({
+      items: [makeOrder()],
+      page: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 10,
+      totalCount: 25,
+      totalPages: 3,
+    }));
+    vi.spyOn(sellersApi, 'listSellers').mockResolvedValue({
+      items: [
+        makeSeller({ id: 'sel-1', name: 'Ana Silva', email: 'ana@rotasync.dev' }),
+        makeSeller({ id: 'sel-2', name: 'Bruno Lima', email: 'bruno@rotasync.dev' }),
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 2,
+      totalPages: 1,
     });
 
     renderOrdersPage();
